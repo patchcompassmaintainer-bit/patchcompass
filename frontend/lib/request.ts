@@ -12,7 +12,9 @@ export function crossSite(headers: Headers): boolean {
   const origin = headers.get("origin");
   if (origin === null) return false;
   try {
-    return new URL(origin).host !== (headers.get("x-forwarded-host") ?? headers.get("host"));
+    // A chain of proxies gives "first, second": the first is the name the browser used
+    const host = (headers.get("x-forwarded-host") ?? headers.get("host") ?? "").split(",")[0].trim();
+    return new URL(origin).host !== host;
   } catch {
     return true; // "null": sent for cross-site form posts
   }

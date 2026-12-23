@@ -13,7 +13,12 @@ docker compose -f docker-compose.test.yml down -v
 
 # Frontend: tests, type checks, build
 docker build frontend
+
+# Only when you change infra/gcp
+docker run --rm -v "$PWD/infra/gcp":/w -w /w hashicorp/terraform:1.14 fmt -check -diff
 ```
+
+CI also starts the stack and checks sign-in (`.github/workflows/ci.yml`).
 
 ## Making changes
 

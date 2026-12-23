@@ -13,7 +13,12 @@ docker compose -f docker-compose.test.yml down -v
 
 # フロントエンド: テスト、型検査、ビルド
 docker build frontend
+
+# infra/gcp を変更したときだけ
+docker run --rm -v "$PWD/infra/gcp":/w -w /w hashicorp/terraform:1.14 fmt -check -diff
 ```
+
+CI では、スタックを起動してログインの確認も行います (`.github/workflows/ci.yml`)。
 
 ## 変更のしかた
 

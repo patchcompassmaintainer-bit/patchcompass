@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { signInAgain } from "@/lib/api";
 import { getI18n } from "@/lib/lang";
 import { getMe } from "@/lib/me";
 import { PasswordForm } from "./forms";
@@ -9,6 +10,7 @@ const MIN_PASSWORD = 12; // Same as the API (members.MIN_PASSWORD)
 
 export default async function Account() {
   const s = await getMe();
+  if (!s.me && s.reason === "login") await signInAgain(); // The session has ended: say so, and come back here
   if (!s.me) redirect("/login");
   const me = s.me;
   const { t } = await getI18n();

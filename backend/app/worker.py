@@ -97,6 +97,9 @@ def tick() -> None:
                     run_source(name)
             try:
                 members.prune()
+            except Exception:
+                log.exception("pruning sign-in attempts and sessions failed")
+            try:
                 notify_new_findings()
             except Exception as e:  # URL is secret, so don't log the exception text
                 log.error("slack notification failed: %s", type(e).__name__)

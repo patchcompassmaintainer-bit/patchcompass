@@ -66,7 +66,7 @@ def _b64(b: bytes) -> str:
 
 def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
     # Under a flood of sign-in attempts, refuse instead of queueing: waiting requests would use up the threads all requests need
-    if not _hashing.acquire(timeout=3):
+    if not _hashing.acquire(timeout=0.5):
         raise HTTPException(503, msg("auth.busy"))
     try:
         return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=64 * 1024 * 1024)
@@ -270,7 +270,7 @@ def login(body: Credentials):
     key = _key("sign-in:" + name)  # Prefixed, so that text typed here can never count against another kind of attempt
     with pool.connection() as conn:
         if _locked(conn, key, ip):
-            log.warning("sign-in refused, too many failures: id %s address %s", name if LOGIN.fullmatch(name) else "(not an ID)", ip or "-")
+            log.warning("sign-in refused, too many failures: id #%s address %s", key[:12], ip or "-")  # Not the text as typed
             raise _deny(429, msg("auth.locked"), "locked")
         user = conn.execute("""SELECT id, login, password_hash, temporary_until, disabled_at, temporary_until < now() AS expired
                                FROM users WHERE lower(login) = lower(%s)""", (name,)).fetchone() if LOGIN.fullmatch(name) else None
@@ -279,6 +279,9 @@ def login(body: Credentials):
     expired = ok and bool(user["expired"])
     token = secrets.token_urlsafe(32)
     with pool.connection() as conn:
+        if _locked(conn, key, ip):  # Again: attempts sent at the same moment all passed the first check
+            log.warning("sign-in refused, too many failures: id #%s address %s", key[:12], ip or "-")
+            raise _deny(429, msg("auth.locked"), "locked")
         if ok and not expired:
             # Only if the password checked above is still the member's: it may have been changed or reset while hashing
             ok = conn.execute("""INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent)
@@ -325,7 +328,11 @@ def change_password(body: PasswordChange, user: dict = Depends(current_user), x_
         if _locked(conn, key):
             raise HTTPException(429, msg("auth.locked"))
         stored = conn.execute("SELECT password_hash FROM users WHERE id = %s", (user["id"],)).fetchone()["password_hash"]
-    if not check_password(body.current, stored):
+    good = check_password(body.current, stored)
+    with pool.connection() as conn:
+        if _locked(conn, key):  # Again: guesses sent at the same moment all passed the first check
+            raise HTTPException(429, msg("auth.locked"))
+    if not good:
         with pool.connection() as conn:
             conn.execute("INSERT INTO login_attempts (login, ok) VALUES (%s, false)", (key,))
             audit(conn, user["login"], "password.fail", {})

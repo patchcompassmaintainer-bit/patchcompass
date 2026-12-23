@@ -18,7 +18,7 @@ Each product's official vulnerability list is the ground truth. Multiple numbers
 | Node.js | 18.17.0 / 20.11.0 / 22.12.0 / 24.5.0 | 15 / 31 / 44 / 44 | 13 / 28 / 43 / 44 | 1 / 2 / 1 / 0 | 1 / 1 / 0 / 0 | 12 / 1 / 1 / 0 |
 | OpenJDK (22 December) | 8u392 / 1.8.0_462 / 8u502 / 11.0.21 / 11.0.28 / 17.0.9 / jdk-17.0.16 / 17.0.20 / 21.0.1+12-LTS / 21.0.8 / 25.0.1 | 97 / 70 / 47 / 104 / 74 / 99 / 72 / 49 / 102 / 76 / 77 | 92 / 67 / 46 / 101 / 72 / 94 / 68 / 47 / 100 / 74 / 75 | 3 / 2 / 0 / 3 / 2 / 5 / 4 / 2 / 2 / 2 / 2 | 2 / 1 / 1 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 1 / 0 / 0 / 0 / 0 / 1 / 0 / 0 / 1 / 0 / 0 |
 
-In total, of 1321 affected cases, 1310 matched, 6 were missed and 5 were undetermined. There were 24 false positives. The same CVE is counted once per version.
+In total, excluding OpenJDK (described below), of 1321 affected cases, 1310 matched, 6 were missed and 5 were undetermined. There were 24 false positives. The same CVE is counted once per version.
 
 - **Missed**: For Tomcat, CVE-2025-48976. It is a vulnerability in the bundled Commons FileUpload and is not registered as a Tomcat CVE. For Node.js, CVE-2023-45143, CVE-2024-37372 and CVE-2025-59464 (2 versions); the causes have not been investigated individually.
 - **Undetermined**: CVE-2026-47360 in Apache (2 versions), CVE-2026-63072 in OpenSSL and CVE-2024-21892 in Node.js (2 versions).
@@ -27,7 +27,7 @@ In total, of 1321 affected cases, 1310 matched, 6 were missed and 5 were undeter
 For OpenJDK, the ground truth is the [OpenJDK vulnerability advisories](https://openjdk.org/groups/vulnerability/advisories/) (since April 2019), judged from each advisory's "21.0.1, 17.0.9, 11.0.21, 8u392, and earlier" and the per-line marks. The OpenJFX tables are not included. Of 867 affected cases, 836 matched, 27 were missed and 4 were undetermined, with 3 false positives.
 
 - **Missed**: 18 are CVE-2026-23865 in the bundled FreeType and CVE-2026-41254 in Little CMS (9 versions); NVD does not link them to Java. The remaining 9 are lines that Oracle's CVEs do not list but the OpenJDK advisories mark as affected: CVE-2025-30691 (8u392, 11.0.21, 17.0.9; Oracle lists only 21 and 24), and CVE-2026-114942 and CVE-2026-114945 (3 versions of the 17 line; Oracle lists only 21 and later).
-- **Undetermined**: CVE-2024-21068 and CVE-2026-114943 (4 versions of the 8 line). Oracle lists the 8 line only for the Performance Pack build (`8u401-perf`), so it is unknown whether OpenJDK 8 needs the same fix. For the same reason, 18 cases whose truth is "not affected" (3 versions of the 8 line) are also undetermined.
+- **Undetermined**: CVE-2024-21068 and CVE-2026-114943 (4 cases on the 8 line). Oracle lists the 8 line only for the Performance Pack build (`8u401-perf`), so it is unknown whether OpenJDK 8 needs the same fix. For the same reason, 18 cases whose truth is "not affected" (3 versions of the 8 line) are also undetermined.
 - **False positives**: For CVE-2024-20926 (17.0.9, 21.0.1), only NVD lists 17 and 21. For CVE-2025-50059 (8u392), NVD lists the regular 8u451 while Oracle lists only the Performance Pack build.
 - Note on versions not in the table: after Oracle ships an out-of-cycle update (such as 8u511 b33), a version like OpenJDK 8u514, newer than the contemporary release (8u512) but before the next scheduled update, is undetermined because it is unknown whether it contains the fix.
 
@@ -36,6 +36,8 @@ After this table was measured, one part of the handling of issuer ranges was fix
 ```sh
 docker compose run --rm -T -v "$PWD/scripts:/scripts:ro" -e PYTHONPATH=/srv api python /scripts/verify_accuracy.py
 ```
+
+The script measures the products registered as assets, after their NVD data has been fetched; on a new installation with no assets it measures nothing. It reads the vendors' pages, so it stops working when their layout changes.
 
 Add product slugs at the end to measure only those products (e.g. `verify_accuracy.py openjdk`). `verify_os.py` works the same way.
 

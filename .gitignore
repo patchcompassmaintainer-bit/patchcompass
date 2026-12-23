@@ -13,3 +13,9 @@ __pycache__/
 *.tfstate*
 *.tfvars
 !*.tfvars.example
+# Files the README has you create here: backups hold password hashes, inventories hold server names
+*.dump
+/*.csv
+.env.*
+!.env.example
+.claude/

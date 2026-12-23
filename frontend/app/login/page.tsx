@@ -15,7 +15,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
   if (s.me) redirect(s.me.must_change ? "/account" : next);
   const { t } = await getI18n();
   const m = t.auth;
-  const known: Record<string, string> = { failed: m.failed, locked: m.locked, expired: m.expired, unavailable: m.unavailable };
+  const known: Record<string, string> = { failed: m.failed, locked: m.locked, expired: m.expired, unavailable: m.unavailable, busy: m.busy };
   // Say so before the person types a password, when the API or the database is down
   const error = typeof sp.error === "string" ? known[sp.error] ?? m.error : s.reason === "error" ? m.unavailable : null;
   return (

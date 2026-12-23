@@ -93,7 +93,7 @@ ssh web-01 sh -s < scripts/collect.sh > web-01.csv
 
 カタログにない製品は、NVD の製品一覧から候補を探します (10秒〜1分ほど)。候補を選ぶと、脆弱性とリリース情報を取得します (20秒〜1分ほど)。調べた製品は、そのまま資産にも登録できます。
 
-検索欄の下の **「カタログ外の製品を一覧から選ぶ」** には、endoflife.date に載っていてカタログにない製品 (約470) が並び、分類と名前で絞り込めます。endoflife.date が NVD の識別子を載せている製品 (約半数) は、選ぶとすぐ取得を始めます。それ以外は、先に NVD の製品一覧から候補を選びます。一覧は worker が1日1回更新します。MCP の `browse_product_directory` でも同じ一覧を返します。
+検索欄の下の **「カタログ外の製品を一覧から選ぶ」** には、endoflife.date に載っていてカタログにない製品 (2026年12月時点で約470) が並び、分類と名前で絞り込めます。endoflife.date が NVD の識別子を載せている製品 (約半数) は、選ぶとすぐ取得を始めます。それ以外は、先に NVD の製品一覧から候補を選びます。一覧は worker が1日1回更新します。MCP の `browse_product_directory` でも同じ一覧を返します。
 
 - **worker の起動が必要です。** 外部への問い合わせは worker が行います。Cloud Run の構成では worker が定期実行のジョブなので、候補の検索と情報の取得は、それぞれ次回の実行時に進みます。
 - **外部に送るのは製品を特定する情報だけです。** NVD には入力した製品名と選んだ候補の識別子を送り、endoflife.date にはその製品のリリース情報を問い合わせます。バージョンや資産の情報は送りません。製品名の欄に、社名やサーバー名を入れないでください。
@@ -189,7 +189,7 @@ claude mcp add --scope user patchcompass -- "$PWD/scripts/mcp.sh"
 ```nginx
 location / {
   proxy_pass http://127.0.0.1:3000;
-  proxy_set_header Host $host;
+  proxy_set_header Host $http_host;   # ポートも渡す (他サイトからの送信の判定で比較するため)
   proxy_set_header X-Forwarded-Proto $scheme;
   proxy_set_header X-Forwarded-For $remote_addr;
   client_max_body_size 3m;

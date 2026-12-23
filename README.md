@@ -95,7 +95,7 @@ Enter a product name in Look up a product. With a version, it shows whether that
 
 For a product outside the catalog, it searches the NVD product dictionary for candidates (about 10 seconds to a minute). When you pick a candidate, its vulnerabilities and releases are fetched (about 20 seconds to a minute). You can then register the product as an asset.
 
-Below the search box, **Browse products not in the catalog** lists the products on endoflife.date that are not in the catalog (about 470), with filters for category and name. Choosing one starts the fetch right away when endoflife.date gives its NVD identifier (about half of them); otherwise you pick a candidate from the NVD product dictionary first. The worker refreshes the list once a day. The MCP tool `browse_product_directory` returns the same list.
+Below the search box, **Browse products not in the catalog** lists the products on endoflife.date that are not in the catalog (about 470 as of December 2026), with filters for category and name. Choosing one starts the fetch right away when endoflife.date gives its NVD identifier (about half of them); otherwise you pick a candidate from the NVD product dictionary first. The worker refreshes the list once a day. The MCP tool `browse_product_directory` returns the same list.
 
 - **The worker must be running.** All outside requests are made by the worker. On Cloud Run the worker is a scheduled job, so the candidate search and the fetch each proceed at its next run.
 - **Only what identifies the product is sent out.** NVD receives the product name you typed and the identifier of the candidate you picked; endoflife.date is asked for that product's releases. Versions and asset details are never sent. Do not type company or server names into the product field.
@@ -191,7 +191,7 @@ By default it accepts connections only from this machine. To make it available i
 ```nginx
 location / {
   proxy_pass http://127.0.0.1:3000;
-  proxy_set_header Host $host;
+  proxy_set_header Host $http_host;   # keeps the port, which the cross-site check compares
   proxy_set_header X-Forwarded-Proto $scheme;
   proxy_set_header X-Forwarded-For $remote_addr;
   client_max_body_size 3m;

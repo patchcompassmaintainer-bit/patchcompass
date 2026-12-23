@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   const text = (k: string, max: number) => String(form?.get(k) ?? "").slice(0, max);
   const next = safeBack(text("next", 500) || "/");
   const back = (reason: string) => seeOther(`/login?error=${reason}${next === "/" ? "" : `&next=${encodeURIComponent(next)}`}`);
+  if (text("password", 129).length > 128) return back("failed"); // Longer than any password can be
   const res = await callApi("/api/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -22,6 +23,7 @@ export async function POST(req: NextRequest) {
     }),
   }).catch(() => null);
   if (!res) return back("unavailable"); // The api is not running
+  if (res.status === 503) return back("busy");
   if (!res.ok) {
     const reason = res.headers.get("x-auth") ?? "";
     return back(REASONS.has(reason) ? reason : "error");

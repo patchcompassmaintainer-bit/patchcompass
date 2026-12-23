@@ -12,6 +12,7 @@ test("crossSite: only same-origin browser requests and non-browser clients pass"
   assert.equal(crossSite(h({ origin: "http://evil.example", host: "pc.intra:3000" })), true);
   assert.equal(crossSite(h({ origin: "null", host: "pc.intra:3000" })), true);
   assert.equal(crossSite(h({ origin: "https://pc.example", host: "127.0.0.1:3000", "x-forwarded-host": "pc.example" })), false);
+  assert.equal(crossSite(h({ origin: "https://pc.example", host: "web:3000", "x-forwarded-host": "pc.example, inner" })), false);
   assert.equal(crossSite(h({})), false); // curl, CI
 });
 test("clientIp: trusts only the entries our own proxies added", () => {

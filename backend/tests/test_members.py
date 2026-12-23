@@ -186,14 +186,16 @@ def test_an_id_is_refused_after_many_failures_from_anywhere(client, local):
     with local.pool.connection() as conn:
         conn.execute("INSERT INTO login_attempts (login, ip, ok) SELECT %s, '192.0.2.' || n, false FROM generate_series(1, %s) n",
                      (local._key("sign-in:tester@example.com"), local.LOCK_LOGIN))
-    assert sign_in(client, "tester@example.com", "admin-password-1").status_code == 429
-    assert "admin" in local.reset_from_cli.__doc__  # Recovery: scripts/reset-password.sh
-    out = local.reset_from_cli("TESTER@example.com")
-    password = out.split(": ")[1].split("\n")[0]
-    assert sign_in(client, "tester@example.com", password).json()["must_change"] is True
-    with local.pool.connection() as conn:  # Put the admin back for the tests that follow
-        conn.execute("UPDATE users SET temporary_until = NULL, password_hash = %s WHERE login = 'tester@example.com'",
-                     (local.hash_password("admin-password-1"),))
+    try:
+        assert sign_in(client, "tester@example.com", "admin-password-1").status_code == 429
+        out = local.reset_from_cli("TESTER@example.com")  # Recovery: scripts/reset-password.sh
+        password = out.split(": ")[1].split("\n")[0]
+        assert sign_in(client, "tester@example.com", password).json()["must_change"] is True
+    finally:
+        with local.pool.connection() as conn:  # Put the admin back for the tests that follow
+            conn.execute("DELETE FROM login_attempts")
+            conn.execute("UPDATE users SET temporary_until = NULL, password_hash = %s WHERE login = 'tester@example.com'",
+                         (local.hash_password("admin-password-1"),))
 
 
 def test_text_typed_as_an_id_is_not_stored(client, local):
@@ -264,14 +266,20 @@ def test_sign_in_is_refused_while_hashing_is_saturated(client, local, monkeypatc
 
 
 def test_prune_removes_old_attempts_and_ended_sessions(client, local):
-    erin = member_id(client, "erin", local.admin_headers)
+    ids = []
+    for name in ("ivy", "jack", "kim"):  # Sessions: past the maximum, idle too long, and still good
+        password = add(client, name, headers=local.admin_headers).json()["password"]
+        assert sign_in(client, name, password).status_code == 200
+        ids.append(member_id(client, name, local.admin_headers))
     with local.pool.connection() as conn:
         conn.execute("INSERT INTO login_attempts (at, login, ok) VALUES (now() - interval '2 days', 'old', false)")
-        conn.execute("UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE user_id = %s", (erin,))
+        conn.execute("UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE user_id = %s", (ids[0],))
+        conn.execute("UPDATE sessions SET last_seen_at = now() - interval '13 hours' WHERE user_id = %s", (ids[1],))
     local.prune()
     with local.pool.connection() as conn:
         assert conn.execute("SELECT count(*) AS n FROM login_attempts WHERE login = 'old'").fetchone()["n"] == 0
-        assert conn.execute("SELECT count(*) AS n FROM sessions WHERE expires_at < now()").fetchone()["n"] == 0
+        left = [r["user_id"] for r in conn.execute("SELECT user_id FROM sessions WHERE user_id = ANY(%s)", (ids,))]
+    assert left == [ids[2]]
 
 
 def test_must_change_and_viewer_cannot_use_any_write_route(client, local):
