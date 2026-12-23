@@ -4,6 +4,11 @@ updates:
   - {package-ecosystem: uv, directory: /backend, schedule: {interval: weekly}}
   - {package-ecosystem: npm, directory: /frontend, schedule: {interval: weekly}}
   - {package-ecosystem: docker, directories: [/backend, /frontend], schedule: {interval: weekly}}
-  - {package-ecosystem: docker-compose, directory: /, schedule: {interval: weekly}}
+  # Not PostgreSQL major versions: a new major cannot read the existing data volume without pg_upgrade or dump and restore
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: {interval: weekly}
+    ignore:
+      - {dependency-name: postgres, update-types: ["version-update:semver-major"]}
   - {package-ecosystem: github-actions, directory: /, schedule: {interval: weekly}}
   - {package-ecosystem: terraform, directory: /infra/gcp, schedule: {interval: weekly}}
