@@ -2,7 +2,7 @@
 name: patchcompass-test
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment: {POSTGRES_PASSWORD: test}
     tmpfs: [/var/lib/postgresql]
     healthcheck: {test: ["CMD", "pg_isready", "-U", "postgres"], interval: 2s, retries: 20}
