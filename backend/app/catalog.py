@@ -8,7 +8,7 @@ from .i18n import t
 
 DEFAULTS = {"eol_slug": None, "cpes": [], "cna_products": [], "cna_sources": [], "keyword": None, "deb_packages": [], "rpm_packages": [],
             "stream": "minor", "version_scheme": ""}
-_NVD = ("cpes", "cna_products", "cna_sources", "keyword")  # 変わったら NVD を全件取り直す項目
+_NVD = ("cpes", "cna_products", "cna_sources", "keyword")  # Fields whose change triggers a full NVD refetch
 _COLS = ("slug", "name", *DEFAULTS)
 _UPSERT = f"""
 INSERT INTO products ({", ".join(_COLS)}) VALUES ({", ".join(f"%({c})s" for c in _COLS)})
@@ -29,7 +29,7 @@ def load_catalog() -> None:
         for path in files:
             for item in yaml.safe_load(path.read_text()) or []:
                 conn.execute(_UPSERT, DEFAULTS | item)
-        if before and before != _sources(conn):  # 追加した製品の修正情報とサポート期限を、次の周期を待たずに取る
+        if before and before != _sources(conn):  # Fetch fix data and support dates for added products without waiting for the next cycle
             conn.execute("DELETE FROM distro_fetches")
             conn.execute("INSERT INTO sync_requests DEFAULT VALUES")
 

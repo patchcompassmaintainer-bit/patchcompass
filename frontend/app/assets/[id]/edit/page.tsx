@@ -6,7 +6,7 @@ import { EditForm } from "../../forms";
 export const dynamic = "force-dynamic";
 export const generateMetadata = async () => ({ title: (await getI18n()).t.assets.edit });
 
-// 登録済みの導入 (資産 × 製品) を編集する。id は導入の id
+// Edit a registered installation (asset x product). id is the installation id
 export default async function EditInstallation({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
   const [assets, { t }] = await Promise.all([get<Asset[]>("/api/assets"), getI18n()]);

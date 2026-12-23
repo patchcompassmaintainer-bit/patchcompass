@@ -1,14 +1,14 @@
--- サーバーからの自動収集
-ALTER TABLE assets ADD COLUMN reported_at timestamptz;                        -- 最後に自動収集の報告を受けた時刻
-ALTER TABLE installations ADD COLUMN collected boolean NOT NULL DEFAULT false; -- 自動収集で登録したもの。報告から消えたら削除する
+-- automatic collection from servers
+ALTER TABLE assets ADD COLUMN reported_at timestamptz;                        -- time of the last automatic collection report
+ALTER TABLE installations ADD COLUMN collected boolean NOT NULL DEFAULT false; -- registered by automatic collection; deleted when it drops out of the report
 
--- 対応状況。「見送り」は期限つきで、前提が変わったら自動で一覧に戻す
+-- triage status. "Accepted risk" has a due date and returns to the list automatically if its premises change
 CREATE TABLE decisions (
   finding_id bigint PRIMARY KEY REFERENCES findings ON DELETE CASCADE,
   state      text NOT NULL CHECK (state IN ('in_progress', 'accepted')),
   reason     text NOT NULL DEFAULT '',
   until      date,
-  -- 判断した時点の状態。変化の検出に使う
+  -- state at decision time, used to detect changes
   status     text NOT NULL,
   priority   text NOT NULL,
   had_fix    boolean NOT NULL,

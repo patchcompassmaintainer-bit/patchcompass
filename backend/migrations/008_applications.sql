@@ -1,12 +1,12 @@
--- アプリケーションが使うライブラリ (npm など) の照合。脆弱性は OSV から取得する
+-- Matching of libraries used by applications (npm etc.). Vulnerabilities come from OSV
 CREATE TABLE applications (
   id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name            text NOT NULL UNIQUE,
   environment     text NOT NULL DEFAULT '',
   owner           text NOT NULL DEFAULT '',
   internet_facing boolean NOT NULL DEFAULT false,
-  asset_id        bigint REFERENCES assets ON DELETE SET NULL,  -- 動いている資産 (任意)
-  source_format   text NOT NULL DEFAULT '',                     -- 最後に取り込んだ形式
+  asset_id        bigint REFERENCES assets ON DELETE SET NULL,  -- asset it runs on (optional)
+  source_format   text NOT NULL DEFAULT '',                     -- format last imported
   uploaded_at     timestamptz,
   created_at      timestamptz NOT NULL DEFAULT now()
 );
@@ -14,28 +14,28 @@ CREATE TABLE applications (
 CREATE TABLE app_components (
   id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   application_id bigint NOT NULL REFERENCES applications ON DELETE CASCADE,
-  purl           text NOT NULL,   -- 版を含む識別子。例 pkg:npm/next@16.5.3
-  package        text NOT NULL,   -- 版を除いた purl
-  ecosystem      text NOT NULL,   -- OSV の名前 (npm, PyPI など)。照合できない種類は ''
+  purl           text NOT NULL,   -- identifier including version, e.g. pkg:npm/next@16.5.3
+  package        text NOT NULL,   -- purl without version
+  ecosystem      text NOT NULL,   -- OSV ecosystem name (npm, PyPI, etc.). '' for types that can't be matched
   name           text NOT NULL,
   version        text NOT NULL,
-  direct         boolean,         -- 直接の依存か。分からなければ NULL
-  upgrade        text,            -- 既知の脆弱性をすべて解消する最小の版
+  direct         boolean,         -- whether a direct dependency; NULL if unknown
+  upgrade        text,            -- lowest version that resolves all known vulnerabilities
   upgrade_note   text NOT NULL DEFAULT '',
   UNIQUE (application_id, purl)
 );
 CREATE INDEX ON app_components (purl);
 
--- OSV の記録。CVE の別名で KEV / EPSS / JVN と結び付ける
+-- OSV records. Linked to KEV / EPSS / JVN via CVE aliases
 CREATE TABLE osv_vulns (
   id          text PRIMARY KEY,
-  modified    text NOT NULL DEFAULT '',  -- 変わったときだけ取り直すため、OSV の値をそのまま持つ
+  modified    text NOT NULL DEFAULT '',  -- keeps OSV's value as-is to refetch only when it changes
   published   timestamptz,
   withdrawn   timestamptz,
   aliases     text[] NOT NULL DEFAULT '{}',
   cve_ids     text[] NOT NULL DEFAULT '{}',
   summary     text NOT NULL DEFAULT '',
-  severity    text,                       -- GitHub の評価 (CRITICAL / HIGH / MODERATE / LOW)
+  severity    text,                       -- GitHub severity (CRITICAL / HIGH / MODERATE / LOW)
   cvss_score  numeric(3,1),
   cvss_vector text,
   affected    jsonb NOT NULL DEFAULT '[]',
@@ -43,7 +43,7 @@ CREATE TABLE osv_vulns (
 );
 CREATE INDEX ON osv_vulns USING gin (cve_ids);
 
--- パッケージと版ごとの問い合わせ結果。推奨する版の確認にも使う
+-- query results per package and version. Also used to check recommended versions
 CREATE TABLE osv_queries (
   purl       text PRIMARY KEY,
   package    text NOT NULL,

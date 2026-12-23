@@ -8,7 +8,7 @@ import Link from "next/link";
 import type { Asset } from "@/lib/api";
 import { addInstallation, editInstallation, importCsv } from "../actions";
 
-// product / version は「製品を調べる」から来たときの初期値
+// product / version are initial values when coming from "Look up a product"
 export function AddForm({ products, product = "", version = "" }:
   { products: { slug: string; name: string; library: boolean }[]; product?: string; version?: string }) {
   const [state, action, pending] = useActionState(addInstallation, {});

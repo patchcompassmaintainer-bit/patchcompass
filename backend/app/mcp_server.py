@@ -1,6 +1,6 @@
-"""Claude などの AI アシスタント向けの MCP サーバー (標準入出力、読み取り専用)。
+"""MCP server for AI assistants such as Claude (stdio, read-only).
 
-scripts/mcp.sh から起動する。
+Launched from scripts/mcp.sh.
 """
 
 import os
@@ -20,7 +20,7 @@ from .db import pool
 from .distro import OS_KEYS
 from .service import beyond_known, judge, load_distro, load_vulns
 
-# 説明文は APP_LANGUAGE (en / ja) で出す。key: (en, ja)
+# Descriptions follow APP_LANGUAGE (en / ja). key: (en, ja)
 _TEXT = {
     "instructions": ("""\
 Read-only tools for checking vulnerabilities, upgrade versions and end of support for the middleware on internal servers.
@@ -172,7 +172,7 @@ def _short(text: str | None, limit: int = 300) -> str:
 
 
 def _summary(title_ja: str | None, text: str | None) -> str:
-    """JVN の日本語の題名は、日本語のときだけ使う。"""
+    """JVN's Japanese titles are used only for Japanese."""
     return _short(title_ja if title_ja and i18n.DEFAULT == "ja" else text or title_ja, 200)
 
 
@@ -308,7 +308,7 @@ def browse_product_directory(
 
 
 def run() -> None:
-    os.environ["PGOPTIONS"] = "-c default_transaction_read_only=on"  # 以後の DB 接続はすべて読み取り専用
+    os.environ["PGOPTIONS"] = "-c default_transaction_read_only=on"  # All later DB connections are read-only
     pool.open(wait=True, timeout=30)
     with pool:
         server.run("stdio")

@@ -1,4 +1,4 @@
-"""更新計画。更新先の候補ごとに、消える・残る・新たに該当する CVE を照合し直して比べる。"""
+"""Update plan. For each target candidate, re-match and compare CVEs that go away, remain, or newly apply."""
 
 from datetime import date, timedelta
 from functools import cmp_to_key
@@ -61,7 +61,7 @@ def installation(product: dict, inst: dict, releases: list[dict], check) -> dict
     candidates = [t | _compare(now, check(inst, t["version"])) for t in targets]
     today = date.today()
     best = choose(candidates, today)
-    if ends_soon(support, today) and not (best and best["kind"] == "newer"):  # まず今の系列で直し、移行は別に計画する
+    if ends_soon(support, today) and not (best and best["kind"] == "newer"):  # Fix in the current cycle first; plan migration separately
         later = choose([c for c in candidates if c["kind"] == "newer"], today)
         out["migrate_to"] = later and later["version"]
     current = _summary(now)
@@ -72,14 +72,14 @@ def installation(product: dict, inst: dict, releases: list[dict], check) -> dict
 
 
 def _release_targets(version: str, now: list[dict], own: dict | None, releases: list[dict], scheme: str = "") -> list[dict]:
-    """同じ系列の最新版と、サポート中の新しい系列の最新版。版の近い順。"""
-    def norm(v: str) -> str:  # Java の最新版は 8u472-b08 のように書かれる
+    """Latest of the same cycle and latest of newer supported cycles. Closest versions first."""
+    def norm(v: str) -> str:  # Java's latest is written like 8u472-b08
         return target(v, "upstream", scheme) if scheme else v
 
     targets = [{"version": r["latest"], "kind": "same" if r is own else "newer", "cycle": r["cycle"],
                 "is_eol": r["is_eol"], "eol_date": r["eol_date"]}
                for r in releases if r["latest"] and (r is own or not r["is_eol"]) and compare(norm(r["latest"]), version) == 1]
-    if not releases:  # リリース情報がない製品は、判定に使った修正版のうち最も新しいもの
+    if not releases:  # For products without release info, the newest fix version used in the verdicts
         fixes = [f["fixed"] for f in now if f["status"] == "affected" and f["fixed"] and compare(f["fixed"], version) == 1]
         if fixes:
             targets = [{"version": max(fixes, key=cmp_to_key(compare)), "kind": "fix", "cycle": None, "is_eol": None, "eol_date": None}]
@@ -87,7 +87,7 @@ def _release_targets(version: str, now: list[dict], own: dict | None, releases: 
 
 
 def _package_targets(inst: dict, now: list[dict], support: dict) -> list[dict]:
-    """OS が公表した修正版のうち最も新しいもの。Ubuntu Pro が必要な版 (esm) は分けて示す。"""
+    """Newest fix version published by the OS. Versions needing Ubuntu Pro (esm) are shown separately."""
     order = cmp_to_key(distro.deb_compare if distro.family(inst["os"]) in distro.DEB else distro.rpm_compare)
     fixes = {f["fixed"] for f in now if f["status"] == "affected" and f["fixed"]}
     free = {f for f in fixes if "esm" not in f}
@@ -109,20 +109,20 @@ def _compare(now: list[dict], after: list[dict]) -> dict:
     left.sort(key=lambda r: PRIORITIES.index(r["priority"]))
     added = len(ids(after, "affected") - ids(now, "affected", "unknown"))
     return _summary(after) | {
-        "fixed": len(before - ids(after, "affected", "unknown")),  # 判定不能に変わっただけのものは「消える」と数えない
+        "fixed": len(before - ids(after, "affected", "unknown")),  # Don't count ones that merely became undetermined as "go away"
         "added": added, "left": len(left) - added,
         "remaining": [r["cve"] for r in left[:10]]}
 
 
 def choose(candidates: list[dict], today: date) -> dict | None:
-    """変更の小さい順に見て、サポート中で、緊急・高が残らない最初の候補。なければ残りが最も少ないもの。
+    """In order of smallest change, the first supported candidate leaving no critical/high. Else the one leaving fewest.
 
-    新しい系列へ移るなら、まもなく終了する系列は避ける。
+    When moving to a newer cycle, avoid cycles ending soon.
     """
     supported = [c for c in candidates if not c["is_eol"]] or candidates
     lasting = [c for c in supported if c["kind"] != "newer" or not ends_soon(c, today)] or supported
 
-    # 何も直らない候補より、直る候補を優先する
+    # Prefer candidates that fix something over ones that fix nothing
     lasting = [c for c in lasting if c["fixed"]] or [c for c in supported if c["fixed"]] or lasting
 
     def urgent(c):

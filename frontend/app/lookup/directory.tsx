@@ -7,7 +7,7 @@ import { DirectoryPick } from "./forms";
 const SIZE = 50;
 type Params = Record<string, string | string[] | undefined>;
 
-// endoflife.date に載っていて、カタログにない製品の一覧。分類と名前で絞り込む
+// List of products on endoflife.date but not in the catalog. Filter by category and name
 export async function Directory({ sp }: { sp: Params }) {
   const { t, date, dateTime } = await getI18n();
   const m = t.lookup.directory;

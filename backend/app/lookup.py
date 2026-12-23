@@ -1,4 +1,4 @@
-"""任意の製品の検索。外部への問い合わせは worker が行い、API は依頼の登録と結果の表示だけを担う。"""
+"""Look up any product. The worker makes the external requests; the API only registers requests and shows results."""
 
 import logging
 import re
@@ -36,12 +36,12 @@ def _key(s: str) -> str:
     return re.sub(r"[^a-z0-9+]", "", s.lower())
 
 
-# ---- API 側 ----
+# ---- API side ----
 
 def start(conn, q: str) -> str | None:
-    """カタログの製品なら slug を返す。なければ NVD の製品一覧の検索を依頼する。
+    """Return the slug for a catalog product. Otherwise, request a search of NVD's product list.
 
-    検索で追加した製品は、以前に別の候補を選んだだけかもしれないため、自動では移動しない。
+    A product added by search may only mean another candidate was chosen before, so don't move it automatically.
     """
     q = normalize(q)
     key = _key(q)
@@ -66,7 +66,7 @@ def _limit(conn) -> None:
 
 
 def refresh(conn, slug: str) -> bool:
-    """情報が古いか、前回失敗していれば取得を依頼する。製品がなければ False。"""
+    """Request a fetch if the data is stale or the last attempt failed. False if there is no product."""
     conn.execute("""UPDATE products SET requested_at = now(), lookup_error = NULL
                     WHERE slug = %s AND requested_at IS NULL
                       AND (nvd_synced_at IS NULL OR nvd_synced_at < now() - interval '2 hours' OR lookup_error IS NOT NULL)""", (slug,))
@@ -85,13 +85,13 @@ def search_result(conn, q: str) -> dict:
 
 
 def select(conn, cpes: list[str]) -> str:
-    """選ばれた CPE から製品を作る。同じ CPE の製品があれば、それを使う。"""
+    """Create a product from the chosen CPE. If a product with the same CPE exists, use it."""
     cpes = list(dict.fromkeys(cpes))
     if not cpes or not all(CPE_PATTERN.fullmatch(c) for c in cpes):
         raise LookupRejected(msg("lookup.reselect"))
     offered = {c["cpe"] for r in conn.execute("SELECT candidates FROM lookups WHERE finished_at IS NOT NULL").fetchall()
                for c in r["candidates"]}
-    if not set(cpes) <= offered:  # 検索結果にない識別子は受け付けない
+    if not set(cpes) <= offered:  # Reject identifiers that aren't in the search results
         raise LookupRejected(msg("lookup.expired"))
     lock_writes(conn)
     if p := conn.execute("SELECT slug FROM products WHERE cpes @> %s::text[] ORDER BY origin, id LIMIT 1", (cpes,)).fetchone():
@@ -99,7 +99,7 @@ def select(conn, cpes: list[str]) -> str:
         return p["slug"]
     _limit(conn)
     if p := conn.execute("SELECT slug, cpes FROM products WHERE origin = 'user' AND %s = ANY(cpes) ORDER BY id LIMIT 1",
-                         (cpes[0],)).fetchone():  # 別名の発行元が追加で選ばれたときは、取り直す
+                         (cpes[0],)).fetchone():  # Refetch when another vendor alias is chosen additionally
         conn.execute("""UPDATE products SET cpes = %s, nvd_synced_at = NULL, nvd_full_synced_at = NULL, requested_at = now(),
                           lookup_error = NULL WHERE slug = %s""",
                      (list(dict.fromkeys([*p["cpes"], *cpes])), p["slug"]))
@@ -121,10 +121,10 @@ def _create(conn, cpes: list[str], label: str | None = None, eol_slug: str | Non
     return slug
 
 
-# ---- endoflife.date の一覧から選ぶ ----
+# ---- Choose from the endoflife.date list ----
 
 def directory(conn, category: str = "", q: str = "") -> dict:
-    """カタログにない製品の一覧。すでに追加した製品には、その slug を付ける。"""
+    """List of products not in the catalog. Products already added get their slug."""
     rows = conn.execute(
         """SELECT e.name, e.label, e.category, e.aliases, e.cpes, e.latest, e.latest_date, e.supported, e.link,
                   (SELECT p.slug FROM products p WHERE p.origin = 'user' AND (p.eol_slug = e.name OR p.cpes && e.cpes)
@@ -144,7 +144,7 @@ def directory(conn, category: str = "", q: str = "") -> dict:
 
 
 def from_eol(conn, name: str) -> dict:
-    """一覧から選んだ製品。識別子が分かっていれば製品を作って取得を始め、分からなければ検索に回す。"""
+    """A product chosen from the list. If its identifier is known, create it and start fetching; otherwise send it to search."""
     e = conn.execute("SELECT * FROM eol_products WHERE name = %s", (name,)).fetchone()
     if not e:
         raise LookupRejected(msg("lookup.not_listed"))
@@ -160,19 +160,19 @@ def from_eol(conn, name: str) -> dict:
     return {"slug": _create(conn, cpes, e["label"], name), "q": None}
 
 
-# パッケージ管理の識別子があっても、サーバーに入れて動かす実行環境は部品として扱わない
+# Runtimes installed and run on servers aren't treated as components, even with a package manager identifier
 RUNTIMES = {"bun", "deno", "dotnet", "dotnetfx", "nodejs"}
 PACKAGE_PURL = re.compile(r"pkg:(npm|pypi|maven|gem|composer|nuget|cargo|golang|hex|pub)/")
 
 
 def is_library(p: dict) -> bool:
-    """endoflife.date の分類がフレームワークで、npm などのパッケージとして配られているもの (Next.js、React、Django など)。"""
+    """endoflife.date category is framework and it's distributed as a package such as npm (Next.js, React, Django, etc.)."""
     return p.get("category") == "framework" and p.get("name") not in RUNTIMES \
         and any(PACKAGE_PURL.match(str(i.get("id", ""))) for i in p.get("identifiers") or [])
 
 
 def save_directory(conn, products: list[dict]) -> int:
-    """endoflife.date の /products/full の結果を保存する。"""
+    """Save the result of endoflife.date's /products/full."""
     rows = []
     for p in products:
         cpes = []
@@ -250,10 +250,10 @@ def detail(conn, slug: str, version: str) -> dict | None:
     return out
 
 
-# ---- worker 側 ----
+# ---- worker side ----
 
 def run_pending() -> None:
-    """依頼を古い順に処理する。1件の失敗で他を止めない。"""
+    """Process requests oldest first. One failure doesn't stop the others."""
     with pool.connection() as conn:
         queries = conn.execute("SELECT q FROM lookups WHERE finished_at IS NULL ORDER BY requested_at").fetchall()
     with client() as http:
@@ -288,7 +288,7 @@ def search(http, q: str) -> tuple[list[dict], bool]:
 
 
 def rank(names: list[str], q: str) -> list[dict]:
-    """製品名が検索語と同じものを先に、次に登録版数の多い順に並べる。"""
+    """Put products whose name equals the search term first, then sort by number of listed versions, descending."""
     count = Counter(":".join(nvd.split_cpe(n)[3:5]).replace("\\", "") for n in names if n.startswith("cpe:2.3:a:"))
     key = _key(q)
     rows = []
@@ -306,7 +306,7 @@ def _fetch(http, p: dict) -> None:
     if p["origin"] == "user" and not p["eol_slug"]:
         try:
             listed = get(http, EOL_LIST_URL).json()["result"]
-        except Exception:  # リリース情報がなくても、脆弱性は調べられる
+        except Exception:  # Vulnerabilities can be checked even without release data
             log.warning("lookup: endoflife.date is unavailable")
             listed = []
         if (slug := match_eol(listed, p["cpes"])) and _same_vendor(http, slug, p["cpes"]):
@@ -327,7 +327,7 @@ def match_eol(listed: list[dict], cpes: list[str]) -> str | None:
 
 
 def _same_vendor(http, slug: str, cpes: list[str]) -> bool:
-    """同名の別製品 (Cisco Unity と Unity など) のリリース情報を使わないよう、発行元も確かめる。"""
+    """Also check the vendor, so release data of a different product with the same name (Cisco Unity vs. Unity) isn't used."""
     if any(_key(v) in _key(p) or _key(v) in _key(slug) for v, p in (c.split(":") for c in cpes)):
         return True
     try:
@@ -338,7 +338,7 @@ def _same_vendor(http, slug: str, cpes: list[str]) -> bool:
 
 
 def link_eol(conn, listed: list[dict]) -> int:
-    """endoflife.date に結び付いていない追加済みの製品を、/products/full の一覧 (識別子つき) で結び付ける。"""
+    """Link added products not yet linked to endoflife.date, using the /products/full list (with identifiers)."""
     count = 0
     for p in conn.execute("SELECT id, cpes FROM products WHERE origin = 'user' AND eol_slug IS NULL").fetchall():
         slug = match_eol(listed, p["cpes"])
@@ -352,13 +352,13 @@ def link_eol(conn, listed: list[dict]) -> int:
 
 def _listed_vendor(ids: list[dict], cpes: list[str]) -> bool:
     known = {str(i.get("id", "")).lower() for i in ids}
-    # CPE がなくても、GitHub のリポジトリの持ち主が発行元と同じなら同じ製品とみなす (Next.js は pkg:github/vercel/next.js)
+    # Without a CPE, treat it as the same product if the GitHub repo owner matches the vendor (Next.js is pkg:github/vercel/next.js)
     owners = {k.split("/")[1] for k in known if k.startswith("pkg:github/") and k.count("/") >= 2}
     return any(f"cpe:2.3:a:{c}" in known or f"cpe:/a:{c}" in known or c.split(":")[0] in owners for c in cpes)
 
 
 def learn_names(cves: list[dict], cpes: list[str]) -> set[str]:
-    """NVD がこの製品と結び付けた CVE から、発行元が使う製品名を「vendor|product」の形で集める。"""
+    """Collect the product names the vendor uses, as "vendor|product", from CVEs NVD has linked to this product."""
     wanted = {k for c in cpes for k in (_key(c.split(":")[1]), _key(c.replace(":", "")))}
     return {f"{a['vendor'].strip().lower()}|{a['product'].strip().lower()}" for c in cves for src in c.get("affected", [])
             for a in src.get("affectedData", []) if a.get("vendor") and a.get("product") and _key(a["product"]) in wanted}

@@ -14,7 +14,7 @@ def get(http: httpx.Client, url: str, **kwargs) -> httpx.Response:
 
 
 def send(http: httpx.Client, method: str, url: str, **kwargs) -> httpx.Response:
-    """一時的な失敗は待って再試行し、それでも駄目なら例外にする(失敗は画面に表示される)。"""
+    """Waits and retries transient failures; raises if they persist (failures are shown in the UI)."""
     for attempt in range(4):
         try:
             res = http.request(method, url, **kwargs)

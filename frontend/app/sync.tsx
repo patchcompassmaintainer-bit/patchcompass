@@ -8,8 +8,8 @@ import { useI18n } from "./i18n-client";
 import { requestSync } from "./actions";
 
 const POLL = 5000;
-const WATCH_MINUTES = 60; // これを過ぎたら自動の読み直しを止める
-const DONE_MINUTES = 30; // 完了の表示を残す時間
+const WATCH_MINUTES = 60; // Stop auto-reloading after this
+const DONE_MINUTES = 30; // How long to keep the done indicator
 const minutes = (from: string | null, now: number) => (from ? Math.max(0, Math.floor((now - Date.parse(from)) / 60000)) : 0);
 
 function Submit({ active }: { active: boolean }) {
@@ -22,14 +22,14 @@ export function SyncButton({ active }: { active: boolean }) {
   return <form action={requestSync}><Submit active={active} /></form>;
 }
 
-// 依頼から完了までの状態を表示し、更新中は数秒ごとに画面を読み直す
+// Show state from request to completion; reload every few seconds while updating
 export function SyncStatus({ sync, names }: { sync: SyncProgress; names: Record<string, string> }) {
   const router = useRouter();
   const { t, lang, tz } = useI18n();
   const m = t.sync;
-  // サーバーとブラウザで同じ文字列になるよう、時刻はサーバーの TZ で表す
+  // Show times in the server's TZ so server and browser render the same string
   const clock = (s: string | null) => formatTime(lang, s, tz);
-  // 経過時間はブラウザで初めて描くときに計算する (サーバーとの描画の食い違いを防ぐ)
+  // Compute elapsed time on first browser render (avoids server/client render mismatch)
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => setNow(Date.now()), [sync]);
   const active = sync.state === "queued" || sync.state === "running";

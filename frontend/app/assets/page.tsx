@@ -19,7 +19,7 @@ export default async function Assets({ searchParams }: { searchParams: Promise<R
   const options = products.map(({ slug, name, library }) => ({ slug, name, library })).sort((a, b) => a.name.localeCompare(b.name));
   const sp = await searchParams;
   const view = paginate(assets, sp, (a) => a.name, 100);
-  // 「製品を調べる」から来たときは、その製品と版を初期値にする。一覧にない製品は無視する
+  // When coming from "Look up a product", prefill that product and version. Products not in the list are ignored
   const product = typeof sp.product === "string" && options.some((o) => o.slug === sp.product) ? sp.product : "";
   const version = product && typeof sp.version === "string" ? sp.version.trim().slice(0, 64) : "";
   return (

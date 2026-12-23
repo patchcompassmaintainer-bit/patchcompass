@@ -37,7 +37,7 @@ def test_jvn_feed():
 def test_slack_message_escapes_user_input():
     row = {"cve_id": "CVE-2026-1", "priority": "critical", "asset": "<!channel>", "product": "nginx",
            "version": "1.0", "fixed_version": None, "due_date": date(2026, 12, 23)}
-    text = build_message([row] * 20)  # 言語は APP_LANGUAGE (既定は英語)
+    text = build_message([row] * 20)  # Language follows APP_LANGUAGE (default English)
     assert "<!channel>" not in text and "5 more" in text and "(due 2026-12-23)" in text
     token = current.set("ja")
     try:

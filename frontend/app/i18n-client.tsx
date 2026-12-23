@@ -2,7 +2,7 @@
 import { createContext, useContext, useMemo } from "react";
 import { type I18n, type Lang, i18n } from "@/lib/i18n";
 
-// サーバーで決めた言語と TZ を、ブラウザ側の部品へ渡す
+// Pass the server-decided language and TZ to client components
 const Context = createContext<I18n>(i18n("en"));
 
 export function I18nProvider({ lang, tz, children }: { lang: Lang; tz: string; children: React.ReactNode }) {

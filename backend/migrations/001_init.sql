@@ -4,8 +4,8 @@ CREATE TABLE products (
   name           text NOT NULL,
   eol_slug       text,
   cpes           text[] NOT NULL DEFAULT '{}',   -- "vendor:product"
-  cna_products   text[] NOT NULL DEFAULT '{}',   -- CVE発行元(CNA)が使う製品名
-  keyword        text,                           -- CPE未付与のCVEを拾う検索語
+  cna_products   text[] NOT NULL DEFAULT '{}',   -- Product name used by the CVE issuer (CNA)
+  keyword        text,                           -- Search terms to catch CVEs without CPEs
   nvd_synced_at      timestamptz,
   nvd_full_synced_at timestamptz,
   created_at     timestamptz NOT NULL DEFAULT now()
@@ -54,8 +54,8 @@ CREATE TABLE vulnerabilities (
   cvss_version    text,
   cvss_vector     text,
   refs            jsonb NOT NULL DEFAULT '[]',
-  configurations  jsonb NOT NULL DEFAULT '[]',   -- NVD の判定データ(原本)
-  affected        jsonb NOT NULL DEFAULT '[]',   -- CNA の判定データ(原本)
+  configurations  jsonb NOT NULL DEFAULT '[]',   -- NVD's assessment data (original)
+  affected        jsonb NOT NULL DEFAULT '[]',   -- CNA's assessment data (original)
   fetched_at      timestamptz NOT NULL DEFAULT now()
 );
 
@@ -66,7 +66,7 @@ CREATE TABLE product_vulnerabilities (
 );
 CREATE INDEX ON product_vulnerabilities (cve_id);
 
--- KEV / EPSS は CVE 本体と独立に更新されるため分離する
+-- KEV / EPSS are updated independently of CVE records, so keep them separate
 CREATE TABLE kev (
   cve_id          text PRIMARY KEY,
   date_added      date NOT NULL,

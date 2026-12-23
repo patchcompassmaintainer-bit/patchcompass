@@ -28,7 +28,7 @@ variable "timezone" {
 }
 
 variable "language" {
-  description = "Slack 通知の言語 (en / ja)"
+  description = "Language of Slack notifications (en / ja)"
   type        = string
   default     = "en"
 }

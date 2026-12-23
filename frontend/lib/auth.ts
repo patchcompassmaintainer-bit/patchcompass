@@ -2,9 +2,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { type Lang, type Messages, MESSAGES } from "./i18n.ts";
 
-// 認証方式は環境変数 AUTH_MODE で選ぶ。未設定や不明な値では誰も通さない。
-//   basic : 共有のユーザー名とパスワード (セルフホストの既定)
-//   iap   : Google Cloud Identity-Aware Proxy の署名付きヘッダー
+// The auth mode is chosen by the AUTH_MODE env var. If unset or unknown, nobody gets in.
+//   basic : shared username and password (self-hosted default)
+//   iap   : signed headers from Google Cloud Identity-Aware Proxy
 export type AuthResult = { user: string } | { status: 401 | 403 | 500; message: string };
 
 const digest = (s: string) => createHash("sha256").update(s).digest();

@@ -1,4 +1,4 @@
-"""PostgreSQL を使う結合テスト。TEST_DATABASE_URL があるときだけ動く (専用の空 DB を使うこと)。"""
+"""Integration tests on PostgreSQL. Run only when TEST_DATABASE_URL is set (use a dedicated empty DB)."""
 
 import json
 import os
@@ -7,7 +7,7 @@ import re
 import pytest
 
 URL = os.getenv("TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL が未設定")
+pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
 H = {"x-api-token": "test", "x-actor": "tester%40example.com"}
 JA = {**H, "accept-language": "ja"}
 JAPANESE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
@@ -66,25 +66,25 @@ def test_finding_lifecycle(client):
     [f] = items(client)
     assert (f["priority"], f["fixed_version"]) == ("high", "1.30.5")
 
-    add(client, internet_facing=False)  # 公開をやめると優先度と期限が変わる
+    add(client, internet_facing=False)  # Making it not public changes priority and due date
     assert items(client)[0]["priority"] == "medium"
 
-    add(client, version="1.30.5")  # 更新すると解消
+    add(client, version="1.30.5")  # Updating resolves it
     assert items(client) == []
 
-    add(client, version="1.30.4")  # 戻すと再発
+    add(client, version="1.30.4")  # Reverting makes it recur
     assert len(items(client)) == 1
     assert query("SELECT count(*) AS n FROM findings")[0]["n"] == 1
     assert query("SELECT actor FROM audit_logs LIMIT 1")[0]["actor"] == "tester@example.com"
 
 
 def test_language(client):
-    """同じ要求でも、Accept-Language が ja なら日本語、それ以外は英語で返す。英語の応答に日本語を混ぜない。"""
+    """Same request returns Japanese if Accept-Language is ja, else English. No Japanese in English responses."""
     add(client)
     en = H | {"accept-language": "en-US,en;q=0.9"}
     [f_en], [f_ja] = items(client), client.get("/api/findings", headers=JA).json()["items"]
     assert (f_en["reason"], f_ja["reason"]) == ("Affected range <1.30.5", "影響範囲 <1.30.5")
-    assert f_en | {"reason": ""} == f_ja | {"reason": ""}  # 項目名と値 (enum) は変わらない
+    assert f_en | {"reason": ""} == f_ja | {"reason": ""}  # Field names and enum values don't change
     assert client.get("/api/findings", headers=en).json()["items"] == [f_en]
 
     query("UPDATE products SET nvd_synced_at = now() WHERE slug = 'nginx' RETURNING 1")
@@ -114,7 +114,7 @@ def test_language(client):
     assert client.post("/api/lookup", json={"q": "！"}, headers=H).json()["detail"] == "Enter the product name using letters and digits"
     assert client.post("/api/lookup", json={"q": "！"}, headers=JA).json()["detail"] == "製品名は英数字で入力してください"
 
-    # 移行前に日本語で保存した文言も、英語で表示する
+    # Text saved in Japanese before migration is also shown in English
     query("UPDATE findings SET reason = '影響範囲 <1.30.5。OS 標準版は修正が移植済みの可能性あり' RETURNING 1")
     query("INSERT INTO source_runs (source, finished_at, ok, message) VALUES ('kev', now(), false, "
           "'RuntimeError: 取得失敗: a (他の製品は更新済み)') RETURNING 1")
@@ -122,7 +122,7 @@ def test_language(client):
     assert client.get("/api/findings", headers=JA).json()["items"][0]["reason"] == "影響範囲 <1.30.5。OS 標準版は修正が移植済みの可能性あり"
     [kev] = [s for s in client.get("/api/dashboard", headers=H).json()["sources"] if s["source"] == "kev"]
     assert kev["message"] == "RuntimeError: Failed: a (other products were updated)"
-    add(client)  # 再計算で、言語に依存しない形に置き換わる
+    add(client)  # Recompute replaces it with a language-neutral form
     assert query("SELECT reason FROM findings")[0]["reason"] == '["m.range","<1.30.5"]'
     query("DELETE FROM source_runs RETURNING 1")
 
@@ -147,7 +147,7 @@ def test_notify_once_and_retry_on_failure(client, monkeypatch):
     status = 200
     assert notify.notify_new_findings() == 1
     assert notify.notify_new_findings() == 0
-    assert len(sent) == 2 and "update to 1.30.5 or later" in sent[1]  # APP_LANGUAGE の既定は英語
+    assert len(sent) == 2 and "update to 1.30.5 or later" in sent[1]  # APP_LANGUAGE defaults to English
 
 
 def test_csv_is_all_or_nothing(client):
@@ -193,7 +193,7 @@ def test_mcp_tools(client):
             assert (await call("get_product", slug="nginx"))[1]["installations"]
             for name, args in [("get_vulnerability", {"cve_id": "CVE-2000-0001"}), ("get_product", {"slug": "nope"}),
                                ("check_version", {"product": "nope", "version": "1"}),
-                               ("check_version", {"product": "nginx", "version": "1.0"}),  # 未取得の製品を「0件」と答えない
+                               ("check_version", {"product": "nginx", "version": "1.0"}),  # Don't report unfetched products as "0"
                                ("check_version", {"product": "nginx", "version": "1.0", "os": "windows"})]:
                 assert (await call(name, **args))[0], name
             from app.db import pool
@@ -224,7 +224,7 @@ def test_plan(client):
     with pool.connection() as conn:
         conn.execute("""INSERT INTO releases (product_id, cycle, latest, position)
                         SELECT id, '1.31', '1.31.9', 0 FROM products WHERE slug = 'nginx'""")
-    plan = client.get("/api/plan", headers=H).json()[0]  # 系列の最新版で影響もなければ、別の系列は勧めない
+    plan = client.get("/api/plan", headers=H).json()[0]  # On the cycle's latest with no impact, don't suggest another cycle
     assert (plan["action"], plan["recommended"], len(plan["candidates"])) == ("ok", None, 1)
 
 
@@ -240,11 +240,11 @@ def report(client, asset, body, token=None):
 def test_ingest(client, monkeypatch):
     from app import ingest
 
-    assert report(client, "srv-1", "srv-1,,,,nginx,1.30.4,upstream,\n").status_code == 403  # 未設定なら受け付けない
+    assert report(client, "srv-1", "srv-1,,,,nginx,1.30.4,upstream,\n").status_code == 403  # Rejected if not configured
     monkeypatch.setattr(ingest, "settings", type("S", (), {"ingest_secret": "s3cret"})())
     body = "srv-1,,,,nginx,1.24.0-2ubuntu7,distro,ubuntu:24.04\nsrv-1,,,,openssl,3.0.13-0ubuntu3,distro,ubuntu:24.04\n"
     assert report(client, "srv-1", body, token=ingest.token_for("srv-2")).status_code == 403
-    assert report(client, "srv-1", body.replace("srv-1,", "srv-2,", 1)).status_code == 422  # 他の資産は書けない
+    assert report(client, "srv-1", body.replace("srv-1,", "srv-2,", 1)).status_code == 422  # Can't write other assets
     assert report(client, "srv-1", "").status_code == 422
     assert report(client, "srv-1", body).json() == {"products": 2, "changed": True, "skipped": []}
     assert report(client, "srv-1", body).json()["changed"] is False
@@ -253,7 +253,7 @@ def test_ingest(client, monkeypatch):
         [a] = [a for a in client.get("/api/assets", headers=H).json() if a["name"] == "srv-1"]
         return {i["slug"]: i["version"] for i in a["installations"]}
 
-    # 画面で設定した属性と、手で登録した製品は残す
+    # Keep attributes set in the UI and manually registered products
     add(client, asset="srv-1", product="redis", version="7.2.0", owner="infra", internet_facing=True)
     assert report(client, "srv-1", body.splitlines()[0] + "\nsrv-1/b,,,,openssl,1.1.1k,distro,ubuntu:24.04\n").json()["changed"] is True
     assert products() == {"nginx": "1.24.0-2ubuntu7", "redis": "7.2.0"}
@@ -494,10 +494,10 @@ def test_lookup_flow(client, monkeypatch):
     def read(path):
         return client.get(f"/api/lookup{path}", headers=H).json()
 
-    assert post("", q="NGINX").json() == {"slug": "nginx"}  # 登録済みの製品は検索しない
+    assert post("", q="NGINX").json() == {"slug": "nginx"}  # Already registered products aren't searched
     assert read("/nginx")["state"] == "fetching"
     assert post("", q="！").status_code == 422
-    assert post("/select", cpes=["elastic:elasticsearch"]).status_code == 422  # 検索結果にないものは受け付けない
+    assert post("/select", cpes=["elastic:elasticsearch"]).status_code == 422  # Reject anything not in the search results
 
     assert post("", q=" ElasticSearch ").json() == {"slug": None}
     assert read("?q=elasticsearch")["state"] == "searching"
@@ -538,10 +538,10 @@ def test_lookup_flow(client, monkeypatch):
     assert client.get("/api/lookup/elasticsearch?version=8.1.0", headers=JA).json()["items"][0]["reason"] == "影響範囲 <8.2.0"
     assert read("/elasticsearch?version=8.2.0")["total"] == 0
     odd = read("/elasticsearch?version=latest")
-    assert (odd["version_ok"], odd["total"], odd["items"][0]["status"]) == (False, 1, "known")  # 判定できないことを「なし」と見せない
+    assert (odd["version_ok"], odd["total"], odd["items"][0]["status"]) == (False, 1, "known")  # Don't show undeterminable as "none"
     assert post("", q="a\x00").status_code == 422
     assert read("/elasticsearch")["items"][0]["status"] == "known"
-    assert post("", q="elasticsearch").json() == {"slug": None}  # 別の候補を選び直せるよう、自動では移動しない
+    assert post("", q="elasticsearch").json() == {"slug": None}  # Don't move automatically, so another candidate can be chosen
     again = read("?q=elasticsearch")
     assert (again["state"], again["products"][0]["slug"]) == ("done", "elasticsearch")
     assert client.get("/api/lookup/nope", headers=H).status_code == 404
@@ -559,9 +559,9 @@ def test_lookup_flow(client, monkeypatch):
     listed = {p["slug"]: p for p in client.get("/api/products", headers=H).json()}
     assert (listed["elasticsearch"]["origin"], listed["elasticsearch"]["cpes"], listed["nginx"]["origin"]) == \
         ("user", ["elastic:elasticsearch"], "catalog")
-    assert client.delete("/api/products/nginx", headers=H).status_code == 409  # カタログの製品は消せない
+    assert client.delete("/api/products/nginx", headers=H).status_code == 409  # Catalog products can't be deleted
     add(client, product="elasticsearch", version="8.1.0", asset="es-01")
-    assert client.delete("/api/products/elasticsearch", headers=H).status_code == 409  # 資産に登録されている
+    assert client.delete("/api/products/elasticsearch", headers=H).status_code == 409  # Registered to an asset
     [inst] = [i["id"] for a in client.get("/api/assets", headers=H).json() if a["name"] == "es-01" for i in a["installations"]]
     client.delete(f"/api/installations/{inst}", headers=H)
     assert client.delete("/api/products/elasticsearch", headers=H).status_code == 200
@@ -577,7 +577,7 @@ def test_sync_progress(client):
     assert client.get("/api/dashboard", headers=H).json()["sync"]["state"] == "none"
     r = client.post("/api/sync", headers=H)
     assert (r.status_code, r.json()["state"]) == (202, "queued")
-    assert client.post("/api/sync", headers=H).json()["state"] == "queued"  # 何度押しても1件
+    assert client.post("/api/sync", headers=H).json()["state"] == "queued"  # Only one, however many times it's pressed
     assert query("SELECT count(*) AS n FROM sync_requests WHERE handled_at IS NULL")[0]["n"] == 1
 
     seen = []
@@ -600,7 +600,7 @@ def test_sync_progress(client):
 
 
 def _record(name, run):
-    """source_runs への記録だけを本物と同じ形で行う。"""
+    """Only records to source_runs the same way as the real one."""
     from app.db import pool
 
     with pool.connection() as conn:
@@ -625,7 +625,7 @@ OSV = {
     "GHSA-aaaa": osv_rec("GHSA-aaaa", [{"introduced": "13.4.0"}, {"fixed": "14.1.1"}], "CVE-2099-7001"),
     "GHSA-bbbb": osv_rec("GHSA-bbbb", [{"introduced": "0"}, {"fixed": "14.2.10"}]),
     "GHSA-cccc": osv_rec("GHSA-cccc", [{"introduced": "0"}, {"fixed": "99.0.0"}], withdrawn="2026-02-01T00:00:00Z"),
-    "GHSA-dddd": osv_rec("GHSA-dddd", [{"introduced": "14.2.10"}, {"fixed": "14.2.15"}]),  # 14.2.10 にだけ残るもの
+    "GHSA-dddd": osv_rec("GHSA-dddd", [{"introduced": "14.2.10"}, {"fixed": "14.2.15"}]),  # Remains only in 14.2.10
 }
 HITS = {"pkg:npm/next@14.0.0": ["GHSA-aaaa", "GHSA-bbbb", "GHSA-cccc"], "pkg:npm/next@14.2.10": ["GHSA-dddd"]}
 
@@ -650,7 +650,7 @@ def test_application_flow(client, monkeypatch):
     def querybatch(http, purls):
         sent.extend(purls)
         if "pkg:npm/odd@1.0.0" in purls:
-            raise OSError("down")  # この塊だけ失敗させる
+            raise OSError("down")  # Make only this chunk fail
         return [[{"id": i, "modified": "m1"} for i in HITS.get(p, [])] for p in purls]
 
     def fetch(http, vid):
@@ -662,7 +662,7 @@ def test_application_flow(client, monkeypatch):
     monkeypatch.setattr(osv, "BATCH", 2)
     query("INSERT INTO kev (cve_id, date_added) VALUES ('CVE-2099-7001', '2026-01-01') ON CONFLICT DO NOTHING RETURNING 1")
 
-    assert upload(client, asset="nope").status_code == 422  # 未登録の資産
+    assert upload(client, asset="nope").status_code == 422  # Unregistered asset
     assert upload(client, internet_facing="maybe").status_code == 422
     bad = client.post("/api/applications", files={"file": ("x.json", "{")}, data={"name": "shop"}, headers=H)
     assert bad.status_code == 422 and bad.json()["detail"] == ["Not valid JSON"]
@@ -670,26 +670,26 @@ def test_application_flow(client, monkeypatch):
     assert res.status_code == 200 and res.json() | {"id": 0} == {
         "id": 0, "name": "shop", "format": "package-lock.json", "components": 3, "skipped": 0, "unsupported": 0}
     [app] = client.get("/api/applications", headers=H).json()
-    assert (app["components"], app["pending"], app["critical"]) == (3, 3, 0)  # OSV に問い合わせる前は「0件」ではなく未照合
+    assert (app["components"], app["pending"], app["critical"]) == (3, 3, 0)  # Before querying OSV, it's unchecked, not "0"
 
     with pytest.raises(RuntimeError, match="querybatch"):
         osv.sync()
-    assert {"pkg:npm/next@14.2.10", "pkg:npm/next@14.2.15"} <= set(sent)  # 推奨する版も OSV に確かめる
+    assert {"pkg:npm/next@14.2.10", "pkg:npm/next@14.2.15"} <= set(sent)  # Check the recommended version with OSV too
     assert sorted(fetched) == ["GHSA-aaaa", "GHSA-bbbb", "GHSA-cccc", "GHSA-dddd"]
     detail = client.get(f"/api/applications/{app['id']}", headers=H).json()
     got = {(f["vuln_id"], f["priority"], f["fixed_version"], f["direct"]) for f in detail["findings"]}
-    assert got == {("GHSA-aaaa", "critical", "14.1.1", True), ("GHSA-bbbb", "medium", "14.2.10", True)}  # 取り下げは数えない
+    assert got == {("GHSA-aaaa", "critical", "14.1.1", True), ("GHSA-bbbb", "medium", "14.2.10", True)}  # Withdrawn ones aren't counted
     assert detail["findings"][0]["cve_ids"] == ["CVE-2099-7001"] and detail["findings"][0]["cvss_score"] == 7.5
     assert detail["withdrawn"] == ["GHSA-cccc"]
     assert {f["reason"] for f in detail["findings"]} == {"Within the affected range"} and not JAPANESE.search(json.dumps(detail))
     ja = client.get(f"/api/applications/{app['id']}", headers=JA).json()
     assert {f["reason"] for f in ja["findings"]} == {"影響範囲に該当"}
-    # 14.2.10 には別の脆弱性が残るため、すべてを解消する 14.2.15 を勧める
+    # 14.2.10 still has another vuln, so recommend 14.2.15, which fixes all
     assert [(u["name"], u["upgrade"]) for u in detail["upgrades"]] == [("next", "14.2.15")]
-    assert [u["purl"] for u in detail["unchecked"]] == ["pkg:npm/odd@1.0.0"]  # 失敗した分は未照合のまま
+    assert [u["purl"] for u in detail["unchecked"]] == ["pkg:npm/odd@1.0.0"]  # Failed ones stay unchecked
     assert client.get("/api/dashboard", headers=H).json()["inventory"]["app_findings"] == 2
 
-    # 変わった記録だけ取り直す。取り下げられた記録は数えなくなり、推奨する版も変わる
+    # Refetch only changed records. Withdrawn ones stop counting and the recommended version changes
     OSV["GHSA-bbbb"] = OSV["GHSA-bbbb"] | {"withdrawn": "2026-03-01T00:00:00Z"}
     fetched.clear()
     monkeypatch.setattr(osv, "_querybatch", lambda http, purls: [
@@ -703,7 +703,7 @@ def test_application_flow(client, monkeypatch):
     first = client.get("/api/app-findings?application=shop", headers=H).json()
     assert first["total"] == 1 and first["items"][0]["due_date"]
 
-    assert upload(client, "14.2.15", environment="本番").status_code == 200  # 置き換え: 古い版の部品と結果は消える
+    assert upload(client, "14.2.15", environment="本番").status_code == 200  # Replace: old-version parts and results go away
     osv.sync()
     [app] = client.get("/api/applications", headers=H).json()
     assert (app["components"], app["critical"], app["high"], app["pending"], app["environment"]) == (3, 0, 0, 0, "本番")
@@ -744,7 +744,7 @@ def test_directory_of_products_outside_the_catalog(client):
         assert lookup.save_directory(conn, listed) == 4
 
     d = client.get("/api/lookup/directory", headers=H).json()
-    assert [i["name"] for i in d["items"]] == ["apache-kafka", "caddy", "mongodb"]  # カタログの nginx は出さない
+    assert [i["name"] for i in d["items"]] == ["apache-kafka", "caddy", "mongodb"]  # Don't show the catalog's nginx
     assert d["total"] == 3 and {c["name"]: c["count"] for c in d["categories"]} == {"server-app": 2, "database": 1}
     kafka = d["items"][0]
     assert (kafka["cpes"], kafka["latest"], kafka["supported"], kafka["product"]) == (["apache:kafka"], "4.1.2", True, None)
@@ -755,12 +755,12 @@ def test_directory_of_products_outside_the_catalog(client):
         return client.post("/api/lookup/directory", json={"name": name}, headers=H)
 
     assert [i["name"] for i in client.get("/api/lookup/directory", headers=H).json()["items"]] == ["apache-kafka", "caddy", "mongodb"]
-    assert choose("apache-kafka").json() == {"slug": "apache-kafka", "q": None}  # 識別子があれば、すぐ取得を始める
+    assert choose("apache-kafka").json() == {"slug": "apache-kafka", "q": None}  # With an identifier, fetch starts at once
     row = query("SELECT eol_slug, cpes, origin, requested_at IS NOT NULL AS asked FROM products WHERE slug = 'apache-kafka'")[0]
     assert row == {"eol_slug": "apache-kafka", "cpes": ["apache:kafka"], "origin": "user", "asked": True}
-    assert choose("apache-kafka").json()["slug"] == "apache-kafka"  # 2回目は同じ製品
+    assert choose("apache-kafka").json()["slug"] == "apache-kafka"  # 2nd time is the same product
     assert client.get("/api/lookup/directory?q=kafka", headers=H).json()["items"][0]["product"] == "apache-kafka"
-    assert choose("caddy").json() == {"slug": None, "q": "Caddy"}  # 識別子がなければ検索に回す
+    assert choose("caddy").json() == {"slug": None, "q": "Caddy"}  # Without an identifier, go to search
     assert choose("nope").status_code == 422
     assert choose("../x").status_code == 422
     query("INSERT INTO products (slug, name, cpes, origin) VALUES ('next-js', 'next.js', '{vercel:next.js}', 'user') RETURNING 1")
@@ -804,7 +804,7 @@ def test_edit_installation(client):
     a = after["edit-a2"]
     assert "edit-a" not in after and (a["environment"], a["owner"], a["internet_facing"], a["os"]) == ("", "アプリ", True, "ubuntu:24.04")
     got = {i["slug"]: i for i in a["installations"]}
-    assert got["nginx"]["version"] == "1.30.0" and got["openssl"]["version"] == "3.0.0"  # 他の製品の版は変えない
+    assert got["nginx"]["version"] == "1.30.0" and got["openssl"]["version"] == "3.0.0"  # Don't change other products' versions
 
     assert client.put(f"/api/installations/{inst['id']}", json=body | {"asset": "edit-b"}, headers=H).status_code == 409
     assert client.put("/api/installations/999999", json=body, headers=H).status_code == 404

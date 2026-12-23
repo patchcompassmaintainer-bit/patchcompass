@@ -29,7 +29,7 @@ export function UploadForm({ apps, assets }: { apps: string[]; assets: string[] 
   );
 }
 
-// 照合待ちの間は、数秒ごとに読み直す (10分で止める)
+// While awaiting matching, reload every few seconds (stop after 10 minutes)
 export function Refresh({ active }: { active: boolean }) {
   const router = useRouter();
   useEffect(() => {

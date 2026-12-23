@@ -1,4 +1,4 @@
-"""KEV / EPSS / endoflife.date / JVN の取り込み。"""
+"""KEV / EPSS / endoflife.date / JVN imports."""
 
 import csv
 import gzip
@@ -70,15 +70,15 @@ EOL_FULL_URL = "https://endoflife.date/api/v1/products/full"
 
 
 def sync_eol() -> tuple[int, str]:
-    from ..lookup import link_eol, save_directory  # 循環 import を避ける
+    from ..lookup import link_eol, save_directory  # Avoid circular import
 
     count, failed = 0, []
-    try:  # カタログにない製品を一覧から選ぶための一覧。取れなくても、各製品のリリース情報の更新は続ける
+    try:  # List for choosing products not in the catalog. If unavailable, keep updating each product's releases
         with client() as http:
             listed = get(http, EOL_FULL_URL).json()["result"]
         with pool.connection() as conn:
             save_directory(conn, listed)
-            link_eol(conn, listed)  # 検索で追加した製品のうち、まだリリース情報と結び付いていないもの
+            link_eol(conn, listed)  # Products added by search not yet linked to release data
     except Exception:
         log.warning("eol: product directory is unavailable", exc_info=True)
         failed.append("products/full")
@@ -88,7 +88,7 @@ def sync_eol() -> tuple[int, str]:
         for p in products:
             try:
                 count += save_releases(http, p)
-            except Exception:  # 1製品の失敗で他を止めない。失敗は最後に報告する
+            except Exception:  # One product failing doesn't stop the others. Failures are reported at the end
                 failed.append(p["eol_slug"])
         for family, slug in OS_EOL_SLUGS.items():
             try:

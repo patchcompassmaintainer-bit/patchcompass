@@ -5,8 +5,8 @@ import { rich } from "./rich";
 
 type Settings = { sla_days: Record<"critical" | "high" | "medium" | "low", number | null> };
 
-// 期限の決め方。日数は .env の設定値を表示し、説明と実際の動作がずれないようにする。
-// popover 属性を使うため JavaScript は不要で、Esc キーや外側のクリックでも閉じる
+// How due dates are set. Shows the day counts from .env so the explanation matches actual behavior.
+// Uses the popover attribute, so no JavaScript is needed; also closes with Esc or a click outside
 export async function DueHelp({ id, triage = true }: { id: string; triage?: boolean }) {
   const [{ sla_days: sla }, { t }] = await Promise.all([get<Settings>("/api/settings"), getI18n()]);
   const h = t.due;
@@ -41,7 +41,7 @@ export async function DueHelp({ id, triage = true }: { id: string; triage?: bool
   );
 }
 
-// 資産とアプリのどちらに登録するか
+// Whether to register as an asset or an app
 export async function KindHelp({ id }: { id: string }) {
   const { t } = await getI18n();
   const k = t.kind;

@@ -15,7 +15,7 @@ def _escape(s: str) -> str:
 
 
 def build_message(rows: list[dict]) -> str:
-    """言語は APP_LANGUAGE に従う。"""
+    """Language follows APP_LANGUAGE."""
     lines = [t("slack.title", len(rows))]
     for r in rows[:MAX_LINES]:
         fix = t("slack.fix", r["fixed_version"]) if r["fixed_version"] else ""
@@ -28,7 +28,7 @@ def build_message(rows: list[dict]) -> str:
 
 
 def notify_new_findings() -> int:
-    """影響ありの「緊急」「高」を一度だけ通知する。送信に失敗したら次回また送る。"""
+    """Notify affected "critical" and "high" once. If sending fails, retry next time."""
     if not settings.slack_webhook_url:
         return 0
     with pool.connection() as conn:

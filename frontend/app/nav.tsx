@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import type { Messages } from "@/lib/i18n";
 import { useI18n } from "./i18n-client";
 
-// 詳細ページは、そこへ来る元のタブを選択中にする (CVE の詳細は「脆弱性」、製品の詳細は「製品と更新版」)
+// Detail pages highlight the tab they come from ("Vulnerabilities" for CVE details, "Products & updates" for product details)
 const TABS: [href: string, label: keyof Messages["nav"], also: string[]][] = [
   ["/lookup", "lookup", []],
   ["/plan", "plan", []],

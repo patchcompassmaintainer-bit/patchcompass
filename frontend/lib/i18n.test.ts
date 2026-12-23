@@ -5,7 +5,7 @@ import { LANGS, MESSAGES, formatDate, formatDateTime, formatTime, fromAcceptLang
 type Tree = { [k: string]: unknown };
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
-// 葉 (文字列・関数・配列) までの経路と、その種類・引数の数・差し込み位置の名前を集める
+// Collect paths to leaves (strings, functions, arrays), with their kind, arg count, and placeholder names
 function shape(node: unknown, path = ""): Map<string, string> {
   const out = new Map<string, string>();
   if (typeof node === "string") out.set(path, `string ${placeholders(node).join(",")}`);
@@ -16,13 +16,13 @@ function shape(node: unknown, path = ""): Map<string, string> {
   return out;
 }
 
-test("すべての文言が英語と日本語の両方にあり、形が一致する", () => {
+test("every message exists in English and Japanese with the same shape", () => {
   const en = shape(MESSAGES.en), ja = shape(MESSAGES.ja);
   assert.deepEqual([...ja.keys()].sort(), [...en.keys()].sort());
   for (const [k, v] of en) assert.equal(ja.get(k), v, k);
 });
 
-test("空の文言がない", () => {
+test("no message is empty", () => {
   for (const lang of LANGS) {
     const walk = (n: unknown, p: string): void => {
       if (typeof n === "string") assert.ok(n.length > 0 || p === "common.sp", `${lang}:${p} is empty`);
@@ -32,7 +32,7 @@ test("空の文言がない", () => {
   }
 });
 
-test("関数の文言は両方の言語で呼び出せる", () => {
+test("function messages can be called in both languages", () => {
   for (const lang of LANGS) {
     assert.equal(typeof MESSAGES[lang].common.count(2), "string");
     assert.match(MESSAGES[lang].actions.uploaded("app", "CycloneDX", 3, []), /app/);
@@ -42,7 +42,7 @@ test("関数の文言は両方の言語で呼び出せる", () => {
   assert.equal(MESSAGES.ja.common.count(2), "2件");
 });
 
-test("言語の判定は英語が既定", () => {
+test("English is the default language", () => {
   assert.equal(parseLang(undefined), "en");
   assert.equal(parseLang("fr"), "en");
   assert.equal(parseLang("ja"), "ja");
@@ -52,7 +52,7 @@ test("言語の判定は英語が既定", () => {
   assert.equal(fromAcceptLanguage("JA"), "ja");
 });
 
-test("日時は言語の書式で、指定した TZ で表す", () => {
+test("dates use the language's format and the given time zone", () => {
   assert.equal(formatDate("ja", "2026-12-22"), "2026-12-22");
   assert.equal(formatDate("en", "2026-12-22"), "Dec 22, 2026");
   assert.equal(formatDate("ja", "2026-12-22T20:00:00Z", "Asia/Tokyo"), "2026-12-23");

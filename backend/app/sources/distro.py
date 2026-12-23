@@ -1,6 +1,6 @@
-"""Debian / Ubuntu / Red Hat / AlmaLinux / Rocky Linux の修正情報。
+"""Fix data from Debian / Ubuntu / Red Hat / AlmaLinux / Rocky Linux.
 
-登録済みの資産で使っている OS だけ取得する。
+Fetch only the OSes used by registered assets.
 """
 
 import io
@@ -60,10 +60,10 @@ def sync() -> tuple[int, str]:
     for name, job in jobs:
         try:
             count += job()
-        except Exception as e:  # 1つの OS の失敗で他を止めない
+        except Exception as e:  # One OS failing doesn't stop the others
             failed.append(msg("error", name, error(e)))
     with pool.connection() as conn:
-        recompute_all(conn)  # 次の処理は初回に十数分かかることがあるため、分かった分を先に反映する
+        recompute_all(conn)  # The next step can take over ten minutes the first time, so apply what's known first
     try:
         _discover()
     except Exception as e:
@@ -105,7 +105,7 @@ def _distro_installs(conn, families: set[str]) -> list[dict]:
 
 
 def _ubuntu(wanted: re.Pattern) -> int:
-    """パッケージごとに、影響を受ける CVE をすべて取得する。"""
+    """Fetch all CVEs affecting each package."""
     with pool.connection() as conn:
         targets = {(i["os"], name) for i in _distro_installs(conn, {"ubuntu"}) for name in package_names(i, i["version"], i["os"])}
         fresh = {r["key"] for r in conn.execute(
@@ -135,7 +135,7 @@ def _osv_query(http, ecosystem: str, package: str):
     body = {"package": {"name": package, "ecosystem": ecosystem}}
     while True:
         data = send(http, "POST", OSV_QUERY, json=body).json()
-        # 1つの修正で複数の CVE をまとめた告知 (USN) は、CVE 単位の記録と重複するため使わない
+        # Notices bundling several CVEs in one fix (USN) duplicate the per-CVE records, so don't use them
         yield from (v for v in data.get("vulns", []) if v["id"].startswith("UBUNTU-CVE-"))
         if not (token := data.get("next_page_token")):
             return
@@ -156,7 +156,7 @@ def _redhat(families: set[str], wanted: re.Pattern) -> int:
     def fetch(cve: str):
         try:
             data = get(http, REDHAT_CVE.format(cve)).json()
-            data = json.loads(data) if isinstance(data, str) else data  # JSON を文字列に包んで返す CVE がある (CVE-2026-114938)
+            data = json.loads(data) if isinstance(data, str) else data  # Some CVEs return JSON wrapped in a string (CVE-2026-114938)
             return cve, data if isinstance(data, dict) else None
         except httpx.HTTPStatusError as e:
             return cve, {} if e.response.status_code == 404 else None
@@ -166,7 +166,7 @@ def _redhat(families: set[str], wanted: re.Pattern) -> int:
     with client() as http, ThreadPoolExecutor(WORKERS) as threads:
         for cve, data in threads.map(fetch, cves):
             if data is None:
-                errors += 1  # 前回のデータを残し、次回取り直す
+                errors += 1  # Keep the previous data and refetch next time
                 continue
             with pool.connection() as conn, conn.cursor() as cur:
                 cur.execute("DELETE FROM distro_status WHERE source = 'redhat' AND cve_id = %s", (cve,))
@@ -178,7 +178,7 @@ def _redhat(families: set[str], wanted: re.Pattern) -> int:
 
 
 def _discover() -> None:
-    """NVD の検索で見つからないが、OS が影響ありとしている CVE を製品に紐付ける。"""
+    """Link CVEs that NVD search doesn't find but the OS marks affected to the product."""
     found: dict[str, set[int]] = {}
     with pool.connection() as conn:
         for i in _distro_installs(conn, set(SUPPORTED_OS)):
@@ -187,10 +187,10 @@ def _discover() -> None:
             data = load_distro(conn, i, [i])
             for cve in data.by_cve.keys() - linked:
                 verdict, _ = data.evaluate(i["version"], i["os"], cve)
-                # 新しい系列で入り込んだ脆弱性は、使用中の系列には無いため除く
+                # Exclude vulnerabilities introduced in a newer cycle; they aren't in the cycle in use
                 if combine(OTHER_PRODUCT, verdict, i["version"], data.releases).status == AFFECTED:
                     found.setdefault(cve, set()).add(i["product_id"])
-        # NVD の製品検索では更新されないため、スコアなどの変更をここで取り直す
+        # Not updated by NVD product search, so refetch score and other changes here
         stale = [r["cve_id"] for r in conn.execute(
             """SELECT v.cve_id FROM vulnerabilities v WHERE v.fetched_at < now() - interval '1 day'
                AND EXISTS (SELECT 1 FROM product_vulnerabilities pv WHERE pv.cve_id = v.cve_id AND pv.via = 'distro')
@@ -204,7 +204,7 @@ def _discover() -> None:
             with pool.connection() as conn:
                 if row and row["nvd_status"] == "Rejected":
                     nvd.reject(conn, [cve])
-                elif row:  # 応答が空のときは、一時的な異常とみなして今の情報を残す
+                elif row:  # Treat an empty response as a transient error and keep the current data
                     conn.execute(nvd.UPSERT, row)
         for cve, products in sorted(found.items(), reverse=True):
             row = None if cve in stored else nvd.fetch_cve(http, cve)
@@ -219,7 +219,7 @@ def _discover() -> None:
 
 
 def _candidates(source: str, families: set[str]) -> list[str]:
-    """本家の情報で影響がありうる CVE だけに絞る。"""
+    """Narrow down to CVEs that may affect per upstream data."""
     found = set()
     with pool.connection() as conn:
         for i in _distro_installs(conn, families):
@@ -235,7 +235,7 @@ def _candidates(source: str, families: set[str]) -> list[str]:
     return sorted(found)
 
 
-# ---- 解析。戻り値は (os, package, cve, status, fixed_version, stream, note, minor) ----
+# ---- Parsing. Returns (os, package, cve, status, fixed_version, stream, note, minor) ----
 
 def parse_debian(data: dict, wanted: re.Pattern) -> list[tuple]:
     rows = []
@@ -265,7 +265,7 @@ def _fixed(affected: dict) -> str | None:
 
 
 def parse_ubuntu(data: dict, cve: str, wanted: re.Pattern) -> list[tuple]:
-    """通常の提供と Ubuntu Pro の両方があれば、通常の提供を優先する。"""
+    """If both standard support and Ubuntu Pro exist, prefer standard support."""
     best: dict[tuple, tuple] = {}
     for a in data.get("affected", []):
         m = re.fullmatch(r"Ubuntu:(Pro:)?(\d+\.\d+)(?::LTS)?", a["package"]["ecosystem"])

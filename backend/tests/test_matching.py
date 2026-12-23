@@ -98,7 +98,7 @@ def test_cna_default_unknown():
     a = cna({"version": "1.31.0", "lessThan": "1.31.11", "status": "affected"},
             {"version": "1.30.0", "lessThan": "1.30.9", "status": "affected"}, default="unknown")
     assert run("1.30.9", affected=a).status == "not_affected"
-    assert run("1.28.0", affected=a).status == "unknown"  # 発行元が評価していない旧系列
+    assert run("1.28.0", affected=a).status == "unknown"  # Old cycle the vendor hasn't evaluated
 
 
 def test_cna_vendor_qualified_name():
@@ -122,7 +122,7 @@ def test_priority():
 
 
 def test_branch_fix_beats_catch_all_range():
-    # CVE-2026-137663 の実データ
+    # Real data from CVE-2026-137663
     a = cna({"version": "1.31.0", "lessThan": "1.31.11", "status": "affected"},
             {"version": "1.30.0", "lessThan": "1.30.9", "status": "affected"},
             {"version": "0.8.21", "lessThan": "*", "status": "affected"}, default="unknown")
@@ -212,16 +212,16 @@ def test_eol_line_is_not_cleared_by_silence():
 
     newer = {"version": "1.31.0", "lessThan": "1.31.5", "status": "affected"}
     own = {"version": "1.30.0", "lessThan": "1.30.4", "status": "affected"}
-    assert verdict("1.30.9", newer) == "unknown"           # 終了後に公開され、自系列に触れていない
-    assert verdict("1.30.9", newer, own) == "not_affected"  # 自系列が評価されている
-    assert verdict("1.31.6", newer) == "not_affected"       # サポート中
+    assert verdict("1.30.9", newer) == "unknown"           # Published after EOL; doesn't mention its own cycle
+    assert verdict("1.30.9", newer, own) == "not_affected"  # Its own cycle is evaluated
+    assert verdict("1.31.6", newer) == "not_affected"       # Supported
     assert verdict("1.30.9", {"version": "1.0.0", "lessThan": "1.20.0", "status": "affected"}) == "not_affected"
     releases[0]["eol_date"] = date(2026, 6, 1)
-    assert verdict("1.30.9", newer) == "not_affected"       # 公開時はサポート中
+    assert verdict("1.30.9", newer) == "not_affected"       # Supported at publication
 
 
 def test_whole_line_named_by_vendor_conflicts_with_nvd():
-    # CVE-2025-59465: NVD は 20 以降だけ、発行元は 18 系すべてを影響ありとする
+    # CVE-2025-59465: NVD marks only 20 and later affected; the vendor marks all of the 18 line
     r = cna({"version": "18.0", "lessThan": "18.*", "status": "affected"}, {"version": "20.0", "lessThan": "20.20.0", "status": "affected"})
     conf = [{"nodes": [{"cpeMatch": [{"vulnerable": True, "criteria": f"cpe:2.3:a:{CPES[0]}:*:*:*:*:*:*:*:*",
                                       "versionStartIncluding": "20.0.0", "versionEndExcluding": "20.20.0"}]}]}]
@@ -243,8 +243,8 @@ def test_unlisted_old_line_and_exclusive_end():
 
     v14 = {"version": "14.0", "lessThan": "14.20", "status": "affected"}
     v12 = {"version": "12.0", "lessThan": "13.0", "status": "affected"}
-    assert verdict("11.5", v14) == "unknown"       # 一覧にないほど古い系列
-    assert verdict("15.0", v14) == "not_affected"  # 一覧にまだない新しい系列
+    assert verdict("11.5", v14) == "unknown"       # Cycle too old to be in the list
+    assert verdict("15.0", v14) == "not_affected"  # New cycle not yet in the list
     assert verdict("13.23", v12, v14) == "unknown"
     assert verdict("14.20", v12, v14) == "not_affected"
     text = [{"version": v, "status": "affected"} for v in (">= 12.0, < 13.0", ">= 14.0, < 14.20")]
@@ -252,7 +252,7 @@ def test_unlisted_old_line_and_exclusive_end():
 
 
 def test_vendor_range_beats_exact_versions_in_nvd():
-    # CVE-2026-48615: NVD は 22.22.3 などの1点だけ、発行元は「その系列の 22.22.3 以下」を表す
+    # CVE-2026-48615: NVD lists only single points like 22.22.3; the vendor means "22.22.3 or lower in that cycle"
     r = cna(*({"version": v, "lessThanOrEqual": v, "status": "affected"} for v in ("22.22.3", "24.16.0")))
     conf = [{"nodes": [{"cpeMatch": [{"vulnerable": True, "criteria": f"cpe:2.3:a:{CPES[0]}:{v}:*:*:*:*:*:*:*"}
                                       for v in ("22.22.3", "24.16.0")]}]}]
@@ -261,7 +261,7 @@ def test_vendor_range_beats_exact_versions_in_nvd():
 
 
 def test_vendor_range_starting_in_own_line_conflicts_with_nvd():
-    # CVE-2024-31228 の形: NVD は 7.2 系から、発行元は 7.0.0 からを影響ありとする
+    # CVE-2024-31228 shape: NVD marks affected from the 7.2 line, the vendor from 7.0.0
     r = cna({"version": ">= 1.30.0, < 1.32.6", "status": "affected"})
     narrow = nvd(cpe(versionStartIncluding="1.32.0", versionEndExcluding="1.32.6"))
     assert run("1.30.9", narrow, r).status == "unknown"
@@ -274,7 +274,7 @@ def test_coarse_vendor_range_does_not_override_own_line_fix():
     for both in (cna(coarse, own), cna(own, coarse)):
         assert run("1.30.9", affected=both).status == "not_affected"
         assert run("1.30.8", affected=both).status == "affected"
-    # NVD が自系列の修正版を挙げていれば、大ざっぱな発行元の範囲より優先する
+    # If NVD lists a fixed version for its own cycle, prefer it over the vendor's rough range
     ranges = nvd(cpe(versionStartIncluding="1.30.0", versionEndExcluding="1.30.9"),
                  cpe(versionStartIncluding="1.32.0", versionEndExcluding="1.32.6"))
     for vendor in (cna(coarse), cna({"version": "1.30.0", "lessThan": "1.32.6", "status": "affected"})):
@@ -295,7 +295,7 @@ def jdk(version, update="*", product="jdk"):
     return cpe(f"cpe:2.3:a:oracle:{product}:{version}:{update}:*:*:*:*:*:*")
 
 
-# CVE-2024-20918 の形: Oracle は各系列の最後の影響版だけを挙げる (8u391 は 8u391 以前)
+# CVE-2024-20918 shape: Oracle lists only the last affected version per cycle (8u391 means 8u391 and earlier)
 CPU_2024_01 = nvd(jdk("1.8.0", "update391"), jdk("11.0.21"), jdk("17.0.9"), jdk("21.0.1"), jdk("1.8.0", "update391", "jre"))
 
 
@@ -305,7 +305,7 @@ CPU_2024_01 = nvd(jdk("1.8.0", "update391"), jdk("11.0.21"), jdk("17.0.9"), jdk(
     ("17.0.9", "affected"), ("17.0.9+9", "affected"), ("jdk-17.0.9", "affected"), ("17.0.1", "affected"),
     ("17.0.10", "not_affected"), ("21.0.1+12-LTS", "affected"), ("21.0.2+13-LTS", "not_affected"),
     ("11.0.21", "affected"), ("11.0.22", "not_affected"), ("22.0.1", "not_affected"),
-    ("17.0.9.1", "unknown"), ("11.0.21.1", "unknown"), ("17.0.9.1+1", "unknown"),  # 臨時の修正版は定例の修正を含まない
+    ("17.0.9.1", "unknown"), ("11.0.21.1", "unknown"), ("17.0.9.1+1", "unknown"),  # Out-of-band fixes lack the scheduled fixes
     ("17.0.10.1", "not_affected"),
 ])
 def test_java_last_affected_version_means_and_prior(version, status):
@@ -313,24 +313,24 @@ def test_java_last_affected_version_means_and_prior(version, status):
 
 
 def test_java_distro_versions():
-    assert jrun("1:1.8.0.392.b08-4.el8", CPU_2024_01, install_type="distro").status == "unknown"  # 本家の範囲内。OS の情報で決める
+    assert jrun("1:1.8.0.392.b08-4.el8", CPU_2024_01, install_type="distro").status == "unknown"  # Within upstream range; OS data decides
     assert jrun("1:1.8.0.402.b06-1.el8", CPU_2024_01, install_type="distro").status == "not_affected"
     assert jrun("17.0.10+7-1~deb12u1", CPU_2024_01, install_type="distro").status == "not_affected"
     assert jrun("1:17.0.9.0.9-2.el8", CPU_2024_01, install_type="distro").status == "unknown"
 
 
 def test_java_nvd_forms():
-    # 古い CVE は update_33、update10_b31、8:update282、7u321 などと書く
+    # Old CVEs write update_33, update10_b31, 8:update282, 7u321, etc.
     assert jrun("8u33", nvd(jdk("1.8.0", "update_33"))).status == "affected"
     assert jrun("8u40", nvd(jdk("1.8.0", "update_33"))).status == "not_affected"
     assert jrun("8u282", nvd(jdk("8", "update282", "openjdk"))).status == "affected"
     assert jrun("7u321", nvd(cpe("cpe:2.3:a:oracle:jdk:7u321:*:*:*:*:*:*:*"))).status == "affected"
-    # Oracle 8u511 と同時期の OpenJDK は 8u512。8u514 が同じ修正を含むかは、Oracle の情報からは分からない
+    # OpenJDK contemporary with Oracle 8u511 is 8u512. Oracle's data can't tell whether 8u514 has the same fix
     assert [jrun(v, nvd(jdk("1.8.0", "update511_b32"))).status for v in ("8u512", "8u514", "8u521")] == \
         ["affected", "unknown", "not_affected"]
-    assert jrun("8u392", nvd(jdk("1.8.0", "*", "openjdk"))).status == "not_affected"  # 古い CVE の 1.8.0:* は 8 の初版
+    assert jrun("8u392", nvd(jdk("1.8.0", "*", "openjdk"))).status == "not_affected"  # 1.8.0:* in old CVEs is the initial release of 8
     assert [jrun(v, nvd(jdk("1.8.0", "-", "openjdk"))).status for v in ("8", "8u5", "8u11")] == ["affected", "unknown", "not_affected"]
-    typo = nvd(cpe("cpe:2.3:a:oracle:java_se:17.1:*:*:*:*:*:*:*"))  # CVE-2019-10219 の誤記
+    typo = nvd(cpe("cpe:2.3:a:oracle:java_se:17.1:*:*:*:*:*:*:*"))  # Typo in CVE-2019-10219
     assert [jrun(v, typo).status for v in ("17.0.21", "21.0.1")] == ["unknown", "not_affected"]
     assert jrun("6u25", nvd(cpe("cpe:2.3:a:oracle:jdk:*:update19:*:*:*:*:*:*", versionEndIncluding="1.6.0"))).status == "not_affected"
     assert jrun("6u19", nvd(cpe("cpe:2.3:a:oracle:jdk:*:update19:*:*:*:*:*:*", versionEndIncluding="1.6.0"))).status == "affected"
@@ -341,7 +341,7 @@ def test_java_nvd_forms():
 
 
 def test_java_cna_listing():
-    # CNA だけの CVE。製品名つきの版 (GraalVM を含む) と、版だけの書き方がある
+    # CNA-only CVE. Versions come with product names (incl. GraalVM) or as bare versions
     old = cna(*({"version": v, "status": "affected"} for v in ("Oracle Java SE:8u391", "Oracle Java SE:17.0.9",
                                                                  "Oracle GraalVM Enterprise Edition:21.3.8")),
               product="Java SE JDK and JRE", vendor="Oracle Corporation", default=None)
@@ -364,16 +364,16 @@ def test_java_eol_line_unlisted_is_unknown():
         vuln = {"configurations": CPU_2024_01, "affected": [], "published": datetime(*published, tzinfo=UTC)}
         return upstream_verdict(product, vuln, {"version": version, "install_type": "upstream"}, releases).status
 
-    assert verdict("20.0.2", (2024, 1, 16)) == "unknown"  # 20 系の終了後で、Oracle は 20 系を挙げていない
+    assert verdict("20.0.2", (2024, 1, 16)) == "unknown"  # After EOL of the 20 line, and Oracle doesn't list 20
     assert verdict("21.0.2", (2024, 1, 16)) == "not_affected"
 
 
 def test_java_performance_pack_is_another_product():
-    # CVE-2025-21502 の形: 8 系は 8u431-perf だけが影響する
+    # CVE-2025-21502 shape: in the 8 line only 8u431-perf is affected
     perf = nvd(jdk("1.8.0", "update431"), jdk("17.0.13"))
     perf[0]["nodes"][0]["cpeMatch"][0]["criteria"] = "cpe:2.3:a:oracle:jdk:1.8.0:update431:*:*:enterprise_performance_pack:*:*:*"
     only = cna({"version": "8u431-perf", "status": "affected"}, {"version": "17.0.13", "status": "affected"}, product="Oracle Java SE")
     for kw in ({"configurations": perf}, {"affected": only}):
-        # Oracle の通常版は影響なし。OpenJDK 8 は同じ修正を含むことも含まないこともある
+        # Oracle's regular builds are not affected. OpenJDK 8 may or may not include the same fix
         assert [jrun(v, scheme="java", **kw).status for v in ("8u391", "17.0.13")] == ["not_affected", "affected"]
         assert [jrun(v, **kw).status for v in ("8u392", "8u441", "17.0.13")] == ["unknown", "not_affected", "affected"]

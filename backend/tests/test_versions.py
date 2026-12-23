@@ -51,4 +51,4 @@ def test_java_target(raw, install_type, expected):
 
 def test_java_order_and_others_unchanged():
     assert compare(java("1.8.0_392"), java("8u402")) == -1 and compare(java("17.0.9.0.9"), "17.0.9") == 0
-    assert target("jdk-17.0.9") == "jdk" and target("1.8.0.392") == "1.8.0.392"  # java 以外の体系では読み替えない
+    assert target("jdk-17.0.9") == "jdk" and target("1.8.0.392") == "1.8.0.392"  # Schemes other than java aren't remapped

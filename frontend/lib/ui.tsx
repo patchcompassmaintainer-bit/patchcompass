@@ -66,7 +66,7 @@ export async function FindingsTable({ items, showCve = true, dueHelp }: { items:
   );
 }
 
-/** 脆弱性の概要。日本語表示では JVN の日本語タイトルがあればそれを、英語表示では NVD の説明を使う */
+/** Vulnerability summary. In Japanese, use JVN's Japanese title if any; in English, use NVD's description */
 export function Summary({ lang, ja, en }: { lang: string; ja: string | null; en: string }) {
   const text = lang === "ja" && ja ? ja : en;
   return <div className="clamp muted" lang={text === en ? "en" : "ja"}>{text}</div>;
@@ -88,7 +88,7 @@ export async function ReleasesTable({ releases }: { releases: ProductDetail["rel
   );
 }
 
-/** 資産名での絞り込みとページ分け */
+/** Filtering by asset name and pagination */
 export function paginate<T>(all: T[], sp: Record<string, string | string[] | undefined>, name: (item: T) => string, size: number) {
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const hit = q ? all.filter((item) => name(item).toLowerCase().includes(q.toLowerCase())) : all;

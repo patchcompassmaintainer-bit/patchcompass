@@ -14,10 +14,10 @@ FROM base AS runtime
 COPY app ./app
 COPY migrations ./migrations
 COPY catalog ./catalog
-# pip は実行時に使わない。同梱ライブラリの脆弱性を持ち込まないよう取り除く
+# pip isn't used at runtime. Remove it so its bundled libraries' vulnerabilities aren't shipped
 RUN chmod -R a+rX /srv && python -m pip uninstall -y --root-user-action=ignore pip
 RUN useradd --uid 10001 --no-create-home app
 USER app
 EXPOSE 8000
-# Cloud Run 等は PORT を注入する
+# Cloud Run etc. inject PORT
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

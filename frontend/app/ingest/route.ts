@@ -7,7 +7,7 @@ const MAX_BYTES = 2_000_000;
 const text = (status: number, message: string) => new Response(message, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
 export async function POST(req: NextRequest) {
-  // 自動収集のスクリプトは Cookie を持たないため、Accept-Language で言語を決める (未指定なら英語)
+  // Automated collection scripts have no cookies, so the language comes from Accept-Language (English if unspecified)
   const lang = fromAcceptLanguage(req.headers.get("accept-language"));
   const m = MESSAGES[lang].errors;
   const token = /^Bearer (\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];

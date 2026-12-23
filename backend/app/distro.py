@@ -1,7 +1,7 @@
-"""OS 標準パッケージの判定。DB に触れない純粋関数。
+"""OS package checks. Pure functions that do not touch the DB.
 
-ディストリビューションは旧版に修正を移植するため、本家のバージョンではなく
-OS が公表する修正済みパッケージの版と比べる。比較規則は dpkg / rpm に従う。
+Distributions backport fixes to older versions, so we compare against the fixed package version the OS
+publishes, not the upstream version. Comparison rules follow dpkg / rpm.
 """
 
 import re
@@ -28,7 +28,7 @@ def family(os: str) -> str:
     return os.split(":")[0]
 
 
-# ---- バージョン比較 ----
+# ---- Version comparison ----
 
 def _epoch(v: str) -> tuple[int, str]:
     m = re.match(r"(\d+):(.*)", v, re.S)
@@ -71,7 +71,7 @@ def _rpm_part(a: str, b: str) -> int:
             continue
         if "~" in (x, y):
             return -1 if x == "~" else 1
-        if "^" in (x, y):  # ^ は末尾より新しく、他の文字より古い
+        if "^" in (x, y):  # ^ sorts after the end of the string but before any other character
             return (1 if y is None else -1) if x == "^" else (-1 if x is None else 1)
         if x is None or y is None:
             return -1 if x is None else 1
@@ -88,10 +88,10 @@ def rpm_compare(a: str, b: str) -> int:
     return _cmp(ea, eb) or _rpm_part(va, vb) or (_rpm_part(ra, rb) if ra and rb else 0)
 
 
-# ---- パッケージ名 ----
+# ---- Package names ----
 
 def package_names(templates: list[str], version: str) -> list[str]:
-    """postgresql-{major} -> postgresql-16、php{minor} -> php8.3"""
+    """postgresql-{major} -> postgresql-16, php{minor} -> php8.3"""
     b = branch(upstream_part(version))
     if not b:
         return [t for t in templates if "{" not in t]
@@ -99,16 +99,16 @@ def package_names(templates: list[str], version: str) -> list[str]:
 
 
 def package_pattern(templates: list[str]) -> str:
-    """カタログ全体のパッケージ名に一致する正規表現。取り込み対象の絞り込みに使う。"""
+    """Regex matching package names across the whole catalog. Used to narrow what we ingest."""
     parts = {re.escape(t).replace(r"\{major\}", r"\d+").replace(r"\{minor\}", r"\d+\.\d+") for t in templates}
     return "(?:" + "|".join(sorted(parts)) + ")"
 
 
-# ---- 判定 ----
+# ---- Evaluation ----
 
 @dataclass(frozen=True)
 class Status:
-    """distro_status の1行"""
+    """One row of distro_status"""
     os: str
     package: str
     status: str
@@ -118,17 +118,17 @@ class Status:
     minor: bool = False
 
 
-# 版の文字列から外部リポジトリと分かるもの
+# Version strings that identify a third-party repository
 _EXTERNAL = re.compile(r"sury|ppa|pgdg|nodesource|\.ngx|\.remi|maria~|\drl\d|~bpo\d"
                        r"|~(?:focal|jammy|noble|resolute|bookworm|trixie)\d*(?![a-z])", re.I)
 
 
 def evaluate(version: str, os: str, packages: list[str], stream_mode: str, rows: list[Status],
              known: set[tuple], recent: bool = False) -> tuple[Verdict, bool]:
-    """戻り値は (判定, OS 側が影響軽微としているか)。
+    """Returns (verdict, whether the OS rates the impact as minor).
 
-    rows は対象 CVE の情報。known は全 CVE を通じて OS が配布していると確認できた系列と版の集合で、
-    known_streams() で作る。外部リポジトリのパッケージを OS の情報で「影響なし」と誤らないために使う。
+    rows is the data for the target CVE. known is the set of streams and versions confirmed, across all CVEs, as shipped by the OS;
+    built by known_streams(). Used so that packages from third-party repos are not wrongly marked "not affected" from OS data.
     """
     name = LABEL[family(os)]
     fallbacks = [os, os.replace(family(os), "rhel")] if family(os) in ("almalinux", "rocky") else [os]
@@ -140,21 +140,21 @@ def evaluate(version: str, os: str, packages: list[str], stream_mode: str, rows:
         return Verdict(UNKNOWN, msg("d.external", name), name), False
 
     module, stream = ".module" in version, _stream(version, stream_mode)
-    # OS が同じ系列を配布しているなら OS のパッケージとみなし、系列をまたぐ更新 (rebase) も版の大小で比べる。
-    # モジュールは複数の系列が並ぶため、常に同じ系列とだけ比べる。
+    # If the OS ships the same stream, treat it as an OS package and compare by version even across streams (rebase).
+    # Modules have several streams side by side, so always compare only within the same stream.
     shipped = not module and any((o, package, False, stream) in known for o in fallbacks)
 
     upstream = upstream_part(version)
     versions = {k[3] for k in known if k[0] in fallbacks and k[1:3] == (package, "version")}
     epochs = {k[3] for k in known if k[0] in fallbacks and k[1:3] == (package, "epoch")}
     if epochs and _epoch(version)[0] > max(epochs):
-        # epoch は版より先に比べるため、外部の古い版でも OS の修正版より新しいと判定されてしまう
+        # epoch is compared before the version, so even an old third-party version would count as newer than the OS fix
         return Verdict(UNKNOWN, msg("d.unconfirmed", name), name), False
-    # 使用中の系列で、OS が配布したと確認できる範囲の版か
+    # Whether the version, in the stream in use, is within the range confirmed as shipped by the OS
     confirmed = shipped and any(_stream(v, stream_mode) == stream and deb_compare(upstream, v) <= 0 for v in versions)
 
     unmatched = False
-    for key in fallbacks:  # 互換 OS は自身の修正情報を優先し、無ければ RHEL の情報を使う
+    for key in fallbacks:  # Compatible OSes prefer their own fix data, falling back to RHEL's
         source = LABEL[family(key)]
         mine = [r for r in rows if r.os == key and r.package == package]
         fixes = [r for r in mine if r.status == "fixed" and (".module" in r.fixed_version) == module]
@@ -163,17 +163,17 @@ def evaluate(version: str, os: str, packages: list[str], stream_mode: str, rows:
             verdict = _compare_fix(version, os, usable, source, foreign=key != os)
             if verdict.status == NOT_AFFECTED and not module and not confirmed \
                     and all(deb_compare(upstream, upstream_part(r.fixed_version)) > 0 for r in usable):
-                # 同じ系列でも、OS の修正は OS の版にしか入っていない。例: 外部の 8.3.10 は、8.3.6 に移植された修正を含まない
+                # Even in the same stream, OS fixes are only in OS builds. E.g. third-party 8.3.10 lacks the fix backported to 8.3.6
                 return Verdict(UNKNOWN, msg("d.unconfirmed", name), name), False
             return verdict, False
         unmatched |= any(r.status == "fixed" for r in mine)
         states = [r for r in mine if r.status != "fixed"
                   and (_stream(r.stream, stream_mode) == stream if module and r.stream else not module and not r.stream)]
         if states:
-            # 複数あるときは影響ありを優先する
+            # If there are several, affected takes precedence
             r = min(states, key=lambda s: ["affected", "unknown", "not_affected"].index(s.status))
             if r.status == "not_affected" and not module and not confirmed:
-                # OS の「影響なし」は OS の版についての評価で、外部リポジトリの新しい系列には当てはまらない
+                # The OS's "not affected" applies to OS builds, not to newer streams from third-party repos
                 return Verdict(UNKNOWN, msg("d.unconfirmed", name), name), False
             if r.status == "not_affected":
                 return Verdict(NOT_AFFECTED, msg("d.not_affected", name), source), False
@@ -185,13 +185,13 @@ def evaluate(version: str, os: str, packages: list[str], stream_mode: str, rows:
     if unmatched:
         return Verdict(UNKNOWN, msg("d.no_stream_fix", name), name), False
     if family(os) == "ubuntu" and not recent and confirmed:
-        # Ubuntu はパッケージごとに影響を受ける CVE をすべて列挙する。公開直後は未評価の可能性があるため除く
+        # Ubuntu lists every CVE affecting each package. Right after publication it may be unassessed, so exclude it
         return Verdict(NOT_AFFECTED, msg("d.ubuntu_unlisted"), name), False
     return Verdict(UNKNOWN, msg("d.no_data", name), name), False
 
 
 def known_streams(rows, stream_mode: str) -> set[tuple]:
-    """(os, package, fixed_version) の列から evaluate の known を作る。"""
+    """Build evaluate's known from (os, package, fixed_version) rows."""
     known = set()
     for os, package, fixed in rows:
         known.add((os, package, None, None))
@@ -209,18 +209,18 @@ def _stream(version: str, mode: str):
 
 
 def combine(upstream: Verdict, os_verdict: Verdict, version: str, releases: list[dict] = ()) -> Verdict:
-    """本家の範囲では対象外でも、OS がその版を名指しで影響ありとしていれば OS を信じる。"""
+    """Even if outside the upstream range, trust the OS when it names that version as affected."""
     if upstream.status != NOT_AFFECTED and upstream.reason != UNASSESSED:
         return os_verdict
     if os_verdict.status != AFFECTED:
         return upstream if upstream.status == NOT_AFFECTED else os_verdict
 
     if ".module" in version and upstream.reason in (OTHER_PRODUCT.reason, UNASSESSED):
-        return os_verdict  # 本家に情報がなく、OS が同じモジュールの系列に修正を出している
+        return os_verdict  # No upstream data, and the OS has shipped a fix in the same module stream
 
     def line(v: str):
-        # 本家が自製品の範囲を示しているなら、別の minor での修正は新しい版への一括更新にすぎないことがある。
-        # 示していない (同梱部品の脆弱性など) なら、18.13 と 18.20 のような同じリリース系列の修正を信じる。
+        # If upstream gives ranges for its own product, a fix in another minor may just be a bulk update to a newer version.
+        # If not (e.g. a bundled component's vulnerability), trust a fix in the same release line, like 18.13 vs 18.20.
         v = upstream_part(v)
         silent = upstream.reason in (OTHER_PRODUCT.reason, UNASSESSED)
         cycle = cycle_of(v, releases) if silent else None
@@ -228,7 +228,7 @@ def combine(upstream: Verdict, os_verdict: Verdict, version: str, releases: list
 
     fixes = os_verdict.fixes or ((os_verdict.fixed_version,) if os_verdict.fixed_version else ())
     if fixes and not any(line(f) == line(version) for f in fixes):
-        return upstream  # 新しい系列で入り込み、そこで直った脆弱性。使用中の系列には無い
+        return upstream  # A vulnerability introduced and fixed in a newer stream. Not present in the stream in use
     return os_verdict
 
 
@@ -244,7 +244,7 @@ def _compare_fix(version: str, os: str, rows: list[Status], source: str, foreign
     base = deb_compare if family(os) in DEB else rpm_compare
 
     def compare(a: str, b: str) -> int:
-        # モジュールのビルド番号は OS ごとに別なので、互換 OS の情報を借りるときは比べない
+        # Module build numbers differ per OS, so don't compare them when borrowing a compatible OS's data
         return base(_without_build(a), _without_build(b)) if foreign and ".module" in a else base(a, b)
 
     ordered = sorted(rows, key=cmp_to_key(lambda a, b: compare(a.fixed_version, b.fixed_version)))

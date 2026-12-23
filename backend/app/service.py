@@ -1,4 +1,4 @@
-"""照合結果 (findings) の再計算と、資産の登録。"""
+"""Recomputing findings, and registering assets."""
 
 import csv
 import io
@@ -14,17 +14,17 @@ from .versions import compare, cycle_of, parse, target
 log = logging.getLogger(__name__)
 INSTALL_TYPES = {"upstream", "distro"}
 MAX_ROWS = 10_000
-LIMITS = {"asset": 200, "environment": 100, "owner": 200, "product": 100, "version": 64}  # 文字数
+LIMITS = {"asset": 200, "environment": 100, "owner": 200, "product": 100, "version": 64}  # characters
 CSV_COLUMNS = ["asset", "environment", "owner", "internet_facing", "product", "version", "install_type", "os"]
 
 
 def lock_writes(conn) -> None:
-    """資産と判定結果の書き込みを直列にする。行ロックの順序違いによるデッドロックと、古い資産情報での上書きを防ぐ。"""
+    """Serialize asset and finding writes. Prevents deadlocks from mismatched row-lock order and overwrites with stale asset data."""
     conn.execute("SELECT pg_advisory_xact_lock(72003)")
 
 
 def recompute_all(conn) -> None:
-    """製品ごとにコミットし、画面からの登録を長く待たせない。1製品の失敗で他を止めず、最後に報告する。"""
+    """Commit per product so UI registration isn't kept waiting. One product's failure doesn't stop others; report at the end."""
     failed = []
     for r in conn.execute("SELECT DISTINCT product_id FROM installations ORDER BY 1").fetchall():
         conn.commit()
@@ -36,7 +36,7 @@ def recompute_all(conn) -> None:
             log.exception("recompute failed: product %s", r["product_id"])
             failed.append(str(r["product_id"]))
     conn.commit()
-    try:  # KEV や EPSS の変化を、アプリのライブラリの優先度にも反映する
+    try:  # Reflect KEV and EPSS changes in the priority of app libraries too
         apps.recompute(conn)
         conn.commit()
     except Exception:
@@ -48,7 +48,7 @@ def recompute_all(conn) -> None:
 
 
 def recompute(conn, product_id: int, installation_ids: list[int] | None = None) -> None:
-    """呼び出す前に lock_writes() を取ること。"""
+    """Acquire lock_writes() before calling."""
     product = conn.execute("SELECT * FROM products WHERE id = %s", (product_id,)).fetchone()
     installations = conn.execute(
         """SELECT i.id, i.version, i.install_type, a.internet_facing, a.os
@@ -85,11 +85,11 @@ def load_vulns(conn, product_id: int) -> list[dict]:
 
 
 def upstream_verdict(product: dict, vuln: dict, inst: dict, releases: list[dict]) -> Verdict:
-    """本家の情報による判定。サポートが終わった系列を発行元が評価していなければ、「影響なし」とはしない。"""
+    """Verdict from upstream data. If the vendor hasn't assessed an end-of-life cycle, don't mark it "not affected"."""
     args = product["cpes"], product["cna_products"], vuln["configurations"], vuln["affected"]
     scheme = product.get("version_scheme") or ""
     verdict = evaluate(inst["version"], inst["install_type"], *args, scheme)
-    if verdict.reason == NON_LINUX and product.get("origin") == "user":  # 検索で追加した製品は、Windows で使われているかもしれない
+    if verdict.reason == NON_LINUX and product.get("origin") == "user":  # Products added via search may be used on Windows
         return Verdict(UNKNOWN, msg("m.windows_only"), verdict.source)
     if verdict.status == NOT_AFFECTED:
         version = target(inst["version"], inst["install_type"], scheme)
@@ -99,10 +99,10 @@ def upstream_verdict(product: dict, vuln: dict, inst: dict, releases: list[dict]
 
 
 def _ended(version: str, on, releases: list[dict]) -> bool:
-    """その日に、使用中の系列のサポートが終わっていたか。"""
+    """Whether the release cycle in use had reached end of life on that date."""
     own = cycle_of(version, releases)
     if not own:
-        # 一覧に載らないほど古い系列は、載っている最も古い系列より前に終わったとみなす
+        # Cycles too old to be listed are assumed to have ended before the oldest listed cycle
         known = [r for r in releases if parse(r["cycle"])]
         own = min(known, key=lambda r: parse(r["cycle"]), default=None)
         if not own or compare(version, own["cycle"]) != -1:
@@ -111,7 +111,7 @@ def _ended(version: str, on, releases: list[dict]) -> bool:
 
 
 def known_latest(product: dict, vulns: list[dict], releases: list[dict]) -> str | None:
-    """この製品で知られている最も新しい版。endoflife.date の最新版と、NVD がこの製品に挙げた影響範囲の版から求める。"""
+    """Newest known version of this product, from endoflife.date's latest and the versions in NVD's affected ranges for it."""
     scheme, names = product.get("version_scheme") or "", set(product["cpes"])
     seen = [r["latest"] for r in releases if r.get("latest")]
     for v in vulns:
@@ -133,7 +133,7 @@ def known_latest(product: dict, vulns: list[dict], releases: list[dict]) -> str 
 
 
 def beyond_known(product: dict, version: str, install_type: str, latest: str | None) -> bool:
-    """メジャー版が既知の最新版より大きい。React の 19.0.0 を Next.js の版として登録した、のような取り違えを見つける。"""
+    """Major version is greater than the newest known one. Catches mix-ups like registering React 19.0.0 as a Next.js version."""
     if install_type != "upstream" or not latest:
         return False
     a = re.search(r"\d+", target(version, "upstream", product.get("version_scheme") or ""))
@@ -142,14 +142,14 @@ def beyond_known(product: dict, version: str, install_type: str, latest: str | N
 
 
 def judge(product: dict, vulns: list[dict], os_data: "DistroData", inst: dict) -> list[dict]:
-    """1つの導入 (version, install_type, os, internet_facing) について、影響ありと判定不能の CVE を返す。"""
+    """For one installation (version, install_type, os), return the affected and undetermined CVEs."""
     use_os = inst["install_type"] == "distro" and bool(inst["os"])
     latest = os_data.latest(vulns)
     beyond = beyond_known(product, inst["version"], inst["install_type"], latest)
     rows = []
     for v in vulns:
         if v["via"] == "distro" and not use_os:
-            continue  # OS の情報だけで見つかった CVE は、公式版には当てはめない
+            continue  # CVEs found only from OS data don't apply to the upstream build
         verdict, minor = upstream_verdict(product, v, inst, os_data.releases), False
         if use_os:
             os_verdict, minor = os_data.evaluate(inst["version"], inst["os"], v["cve_id"], v["recent"])
@@ -157,7 +157,8 @@ def judge(product: dict, vulns: list[dict], os_data: "DistroData", inst: dict) -
         if verdict.status == NOT_AFFECTED:
             if not beyond:
                 continue
-            verdict = Verdict(UNKNOWN, msg("m.beyond_known", inst["version"], latest), verdict.source)  # 存在しない版を「影響なし」としない
+            # A version that may not exist is never reported as "not affected"
+            verdict = Verdict(UNKNOWN, msg("m.beyond_known", inst["version"], latest), verdict.source)
         priority = prioritize(verdict.status, v["cvss_score"], v["percentile"], v["in_kev"], inst["internet_facing"], minor)
         rows.append({"cve": v["cve_id"], "status": verdict.status, "priority": priority, "reason": verdict.reason,
                      "source": verdict.source, "fixed": verdict.fixed_version})
@@ -165,7 +166,7 @@ def judge(product: dict, vulns: list[dict], os_data: "DistroData", inst: dict) -
 
 
 class DistroData:
-    """OS の修正情報と、製品のリリース系列"""
+    """OS fix data and the product's release cycles"""
 
     def __init__(self, product: dict, rows: list[dict], releases: list[dict]):
         self.product, self.releases = product, releases
@@ -200,7 +201,7 @@ def load_distro(conn, product: dict, installations: list[dict]) -> DistroData:
     return DistroData(product, rows, releases)
 
 
-# 期限は「その優先度になった日」から数える。再発時は数え直す
+# Due dates count from the day it reached that priority; reset on recurrence
 _UPSERT = """
 INSERT INTO findings AS f (installation_id, cve_id, status, priority, reason, source, fixed_version, due_date)
 VALUES (%(inst)s, %(cve)s, %(status)s, %(priority)s, %(reason)s, %(source)s, %(fixed)s,
@@ -218,7 +219,7 @@ ON CONFLICT (installation_id, cve_id) DO UPDATE SET
 WHERE f.resolved_at IS NOT NULL
    OR (f.status, f.priority, f.reason, f.source, f.fixed_version)
       IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.priority, EXCLUDED.reason, EXCLUDED.source, EXCLUDED.fixed_version)
-   OR f.due_date IS DISTINCT FROM f.priority_since::date + %(sla)s::int  -- 期限の設定が変わった
+   OR f.due_date IS DISTINCT FROM f.priority_since::date + %(sla)s::int  -- the due-date settings changed
 """
 
 
@@ -227,7 +228,7 @@ def parse_csv(content: bytes) -> tuple[list[dict], list[str]]:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
         try:
-            text = content.decode("cp932")  # 日本語版 Excel の既定
+            text = content.decode("cp932")  # Japanese Excel's default
         except UnicodeDecodeError:
             return [], [msg("csv.encoding")]
     reader = csv.DictReader(io.StringIO(text))
@@ -267,11 +268,11 @@ class UnknownProduct(Exception):
 
 
 def register(conn, row: dict, collected: bool = False) -> None:
-    """資産の属性は、空欄なら登録済みの値を残す。環境と担当は「-」で消せる。"""
+    """Blank asset attributes keep the registered value. Environment and owner can be cleared with "-"."""
     product = conn.execute("SELECT id FROM products WHERE slug = %s", (row["product"],)).fetchone()
     if not product:
         raise UnknownProduct(row["product"])
-    # 導入がない間は脆弱性情報を更新していない。古い情報のまま「影響なし」と見せず、取り直す
+    # Vuln data isn't updated while nothing is installed. Refetch rather than show stale "not affected"
     conn.execute("""UPDATE products SET nvd_synced_at = NULL WHERE id = %s AND nvd_synced_at < now() - interval '1 day'
                     AND NOT EXISTS (SELECT 1 FROM installations WHERE product_id = products.id)""", (product["id"],))
     asset = conn.execute(
@@ -293,7 +294,7 @@ def register(conn, row: dict, collected: bool = False) -> None:
 
 
 def recompute_assets(conn, names: list[str]) -> None:
-    """資産属性 (外部公開など) の変更も反映するため、その資産の全製品を再計算する。"""
+    """Recompute all products of the asset so attribute changes (e.g. internet-facing) are reflected."""
     for r in conn.execute(
         """SELECT i.product_id, array_agg(i.id) AS ids FROM installations i JOIN assets a ON a.id = i.asset_id
            WHERE a.name = ANY(%s) GROUP BY i.product_id ORDER BY i.product_id""", (names,)).fetchall():

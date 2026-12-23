@@ -1,7 +1,7 @@
-"""サーバーからの自動収集。
+"""Auto-collection from servers.
 
-トークンは資産ごとに異なり、その資産の登録だけができる。漏れても、他の資産の書き換えや閲覧はできない。
-  python -m app.ingest web-01   トークンを表示
+Tokens differ per asset and can only register that asset. If leaked, other assets can't be changed or viewed.
+  python -m app.ingest web-01   show the token
 """
 
 import hashlib
@@ -26,20 +26,20 @@ def authorized(asset: str, token: str) -> bool:
 
 
 def ingest(conn, asset: str, content: bytes) -> dict:
-    """1台分の報告で、その資産の自動収集分を置き換える。手で登録したものは消さない。"""
+    """One server's report replaces that asset's auto-collected data. Manual entries aren't deleted."""
     rows, errors = parse_csv(content)
     errors += [msg("ingest.asset", r["asset"]) for r in rows if r["asset"] != asset and not r["asset"].startswith(asset + "/")]
     if len({(r["asset"], r["product"]) for r in rows}) != len(rows):
         errors.append(msg("ingest.duplicate"))
     if errors:
         raise IngestError(errors[:20])
-    if not rows:  # 収集の失敗を「何も入っていない」と取り違えて、既存の情報を消さない
+    if not rows:  # Don't delete existing data by mistaking a collection failure for "nothing installed"
         raise IngestError([msg("ingest.empty")])
 
     lock_writes(conn)
     parent = conn.execute("SELECT environment, owner, internet_facing FROM assets WHERE name = %s", (asset,)).fetchone()
     existing = {r["name"] for r in conn.execute("SELECT name FROM assets WHERE starts_with(name, %s || '/')", (asset,))}
-    for row in rows:  # 同じサーバーなので、分けた資産を新しく作るときは外部公開などを引き継ぐ
+    for row in rows:  # Same server, so new split-off assets inherit internet exposure, etc.
         if parent and row["asset"] != asset and row["asset"] not in existing:
             for col, value in parent.items():
                 if row[col] in ("", None):
@@ -48,7 +48,7 @@ def ingest(conn, asset: str, content: bytes) -> dict:
     skipped = []
     for row in rows:
         old = before.get((row["asset"], row["product"]))
-        if old and not old["collected"] and old["install_type"] == "upstream":  # 公式版として手で登録したものを優先する
+        if old and not old["collected"] and old["install_type"] == "upstream":  # Prefer manual entries registered as upstream
             if (old["version"], old["install_type"]) != (row["version"], row["install_type"]):
                 skipped.append(row["product"])
         elif not old or not _same(old, row):

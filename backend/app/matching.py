@@ -1,8 +1,8 @@
-"""CVE がインストール済みバージョンに影響するかの判定。DB に触れない純粋関数。
+"""Decides whether a CVE affects the installed version. Pure functions; no DB access.
 
-1. NVD の CPE 設定があればそれを使う
-2. なければ CVE 発行元 (CNA) の affected を使う (NVD は全 CVE に CPE を付けなくなったため)
-3. どちらでも決められなければ unknown。「影響なし」とは表示しない
+1. Use NVD's CPE configurations if present
+2. Otherwise use the CNA's `affected` (NVD no longer adds CPEs to every CVE)
+3. If neither decides, unknown. Never shown as "not affected"
 """
 
 import re
@@ -23,9 +23,9 @@ class Verdict:
     reason: str
     source: str
     fixed_version: str | None = None
-    same_branch: bool = False  # 使用中の系列 (major.minor) だけを指す範囲に一致したか
-    from_branch: bool = False  # 使用中の系列から始まり、次の系列まで続く範囲に一致したか
-    fixes: tuple[str, ...] = ()  # OS の修正版が複数あるときの、すべての版
+    same_branch: bool = False  # Matched a range covering only the release line in use (major.minor)
+    from_branch: bool = False  # Matched a range starting at the line in use and running into the next
+    fixes: tuple[str, ...] = ()  # All fixed versions when the OS has several
 
 
 NON_LINUX = msg("m.non_linux")
@@ -38,24 +38,24 @@ def _worst(verdicts: list[Verdict]) -> Verdict:
 
 def evaluate(version: str, install_type: str, cpes: list[str], cna_products: list[str],
              configurations: list, affected: list, scheme: str = "") -> Verdict:
-    """scheme は版の体系。JAVA_SCHEMES なら 8u392 などを読み、Oracle の「最後の影響版」の書き方に従う。"""
+    """scheme is the version scheme. JAVA_SCHEMES read 8u392 etc. and follow Oracle's "last affected version" style."""
     current = target(version, install_type, scheme)
     if parse(current) is None:
         return Verdict(UNKNOWN, msg("m.bad_version", version), "-")
     nvd = _from_nvd(current, set(cpes), configurations, scheme)
     cna = _from_cna(current, {p.lower() for p in cna_products}, affected, scheme)
     if nvd and cna and nvd.status == NOT_AFFECTED and cna.status == AFFECTED and _only_exact(set(cpes), configurations):
-        nvd = None  # NVD が代表の版 (22.22.3 など) だけを挙げているときは、範囲で示す発行元を採る (CVE-2026-48615)
+        nvd = None  # NVD lists only representative versions (e.g. 22.22.3): take the CNA's ranges (CVE-2026-48615)
     if nvd and cna and nvd.status == NOT_AFFECTED and cna.status == AFFECTED \
             and (cna.same_branch or cna.from_branch and not _fixed_in_line(current, set(cpes), configurations)):
-        # CVE-2023-3446 のように NVD の範囲が狭すぎる例がある。発行元の範囲が大ざっぱなだけなら NVD を採る
+        # NVD's range can be too narrow (CVE-2023-3446). If the CNA's range is merely coarse, take NVD
         nvd = Verdict(UNKNOWN, msg("m.conflict", cna.reason), "NVD / CNA", cna.fixed_version)
     verdict = (nvd or cna
-               # NVD が分析済みで自製品が対象に無い = 「Tomcat 上の Jenkins」など他製品の脆弱性
+               # NVD analyzed it and our product isn't listed = another product's bug (e.g. "Jenkins on Tomcat")
                or (OTHER_PRODUCT if configurations else None)
                or Verdict(UNKNOWN, msg("m.no_data"), "-"))
     if install_type == "distro" and verdict.status == AFFECTED:
-        # ディストリは旧版に修正を移植するため、本家の範囲だけでは断定できない
+        # Distros backport fixes to old versions, so upstream ranges alone aren't conclusive
         return Verdict(UNKNOWN, msg("m.backport", verdict.reason),
                        verdict.source, verdict.fixed_version)
     return verdict
@@ -63,14 +63,14 @@ def evaluate(version: str, install_type: str, cpes: list[str], cna_products: lis
 
 def unassessed(version: str, cpes: list[str], cna_products: list[str], configurations: list, affected: list,
                releases: list[dict], scheme: str = "") -> bool:
-    """影響範囲が使用中より新しい系列だけを挙げ、使用中の系列に触れていないか。version は target() 済みのもの。
+    """Whether the ranges list only lines newer than the one in use, not touching it. version is already target()ed.
 
-    サポートが終わった系列は発行元が評価しないため、終了後に公開された CVE では「範囲外」が「影響なし」を意味しない。
+    CNAs don't assess EOL lines, so for CVEs published after EOL, "out of range" doesn't mean "not affected".
     """
     names = {p.lower() for p in cna_products}
     jv = scheme in JAVA_SCHEMES
     norm = java if jv else str
-    found, ends = [], []  # ends は「その版は含まない」上限
+    found, ends = [], []  # ends is an exclusive upper bound
     for m in (m for conf in configurations for node in conf.get("nodes", []) for m in node.get("cpeMatch", [])):
         parts = _split_cpe(m["criteria"])
         if ":".join(parts[3:5]) in cpes and not (jv and parts[9] == _PERF):
@@ -85,7 +85,7 @@ def unassessed(version: str, cpes: list[str], cna_products: list[str], configura
             ends.append(v.get("lessThan"))
     found = [x for x in found if x and x != "0" and parse(x)]
     own = cycle_of(version, releases)
-    # 「13.0 未満」は 12 系の終わりを表すだけで、13 系の評価ではない
+    # "< 13.0" just marks the end of 12.x; it is not an assessment of 13.x
     found += [x for x in ends if x and parse(x) and not (own and compare(x, own["cycle"]) == 0)]
     return not any(cycle_of(x, releases) == own for x in found) and any(compare(x, version) == 1 for x in found)
 
@@ -100,7 +100,7 @@ def _split_cpe(cpe: str) -> list[str]:
 
 
 def _fixed_in_line(version: str, cpes: set[str], configurations: list) -> bool:
-    """NVD が使用中の系列の修正版を挙げていて、使用中の版がそれ以降か。"""
+    """Whether NVD lists a fix for the line in use and the version in use is at or after it."""
     ends = [m.get("versionEndExcluding") for c in configurations for n in c.get("nodes", []) for m in n.get("cpeMatch", [])
             if m.get("vulnerable") and ":".join(m["criteria"].split(":")[3:5]) in cpes]
     return any(e and branch(e) == branch(version) and compare(version, e) in (0, 1) for e in ends)
@@ -120,7 +120,7 @@ def _from_nvd(version: str, cpes: set[str], configurations: list, scheme: str = 
             for m in node.get("cpeMatch", []):
                 parts = _split_cpe(m["criteria"])
                 if not m.get("vulnerable") or ":".join(parts[3:5]) not in cpes or scheme == "java" and parts[9] == _PERF:
-                    continue  # Oracle Java SE の通常版は、Performance Pack だけの脆弱性を受けない
+                    continue  # Regular Oracle Java SE isn't hit by Performance Pack-only vulnerabilities
                 if parts[10] in ("windows", "macos", "mac_os_x"):
                     verdicts.append(Verdict(NOT_AFFECTED, NON_LINUX, "NVD"))
                     continue
@@ -131,7 +131,7 @@ def _from_nvd(version: str, cpes: set[str], configurations: list, scheme: str = 
                     others = [c["criteria"] for j, n in enumerate(nodes) if j != i for c in n.get("cpeMatch", [])]
                     v = _apply_platform(v, others)
                 verdicts.append(v)
-    # 商用版の "R22" など別体系の範囲は、自製品の体系の範囲が他にあれば無視する
+    # Ignore ranges in another scheme (e.g. commercial "R22") if ranges in our scheme exist
     same_scheme = [v for v in verdicts if v.reason != _OTHER_SCHEME]
     return _worst(same_scheme or verdicts) if verdicts else None
 
@@ -154,7 +154,7 @@ def _match_cpe(version: str, m: dict, parts: list[str], scheme: str = "") -> Ver
         exact = cpe_version if update in ("*", "-") else cpe_version + update
         candidates = {version}
         if update == "*":
-            candidates.add(re.sub(r"p\d+$", "", version))  # OpenSSH 9.3p1 は 9.3:* に一致
+            candidates.add(re.sub(r"p\d+$", "", version))  # OpenSSH 9.3p1 matches 9.3:*
         hit = any(compare(c, exact) == 0 for c in candidates)
         if not hit and _portable_tie(version, exact):
             return Verdict(UNKNOWN, msg("m.portable_exact", exact, version), "NVD")
@@ -163,7 +163,7 @@ def _match_cpe(version: str, m: dict, parts: list[str], scheme: str = "") -> Ver
     bounds = [(op, m[key]) for key, op in (
         ("versionStartIncluding", ">="), ("versionStartExcluding", ">"),
         ("versionEndIncluding", "<="), ("versionEndExcluding", "<")) if m.get(key)]
-    if scheme in JAVA_SCHEMES:  # 「*:update19 かつ 1.6.0 以下」は 6u19 以下
+    if scheme in JAVA_SCHEMES:  # "*:update19 and <= 1.6.0" means 6u19 or earlier
         bounds = [(op, _java_cpe(b, update) if op[0] == "<" else java(b)) for op, b in bounds]
     if not bounds:
         return Verdict(UNKNOWN, msg("m.no_range"), "NVD")
@@ -189,15 +189,15 @@ def _in_range(version: str, bounds: list[tuple[str, str]], source: str, fixed: s
 
 
 def _portable_tie(version: str, bound: str) -> bool:
-    """OpenSSH は 9.8p1 のような移植版だけを配布するが、NVD は「9.8 以下」とも書く。9.8p1 を含むかは CVE ごとに異なる。"""
+    """OpenSSH ships only portable versions like 9.8p1, but NVD also writes "<= 9.8". Whether that includes 9.8p1 varies per CVE."""
     m = re.fullmatch(r"(\d[\d.]*)p\d+", version)
     return bool(m) and compare(m[1], bound) == 0
 
 
-# ---- CNA (CVE レコードの affected) ----
+# ---- CNA (the CVE record's affected) ----
 
 def _ours(names: set[str], affected: list) -> list[dict]:
-    def ours(a: dict) -> bool:  # 一般的すぎる製品名は「vendor|product」で限定できる
+    def ours(a: dict) -> bool:  # Overly generic product names can be narrowed with "vendor|product"
         product = (a.get("product") or "").strip().lower()
         return product in names or f"{(a.get('vendor') or '').strip().lower()}|{product}" in names
 
@@ -230,10 +230,10 @@ def _match_entry(version: str, entry: dict) -> Verdict:
             continue
         for bounds in ranges:
             uppers += [b for op, b in bounds if op in ("<", "<=", "=")]
-            # 「4.* 未満」の上限は便宜上の値で、修正版ではない
+            # A "< 4.*" bound is a placeholder, not a fixed version
             fixed = None if _WILDCARD.fullmatch(v.get("lessThan") or "") else next((b for op, b in bounds if op == "<"), None)
             r = _in_range(version, bounds, "CNA", fixed) if bounds else Verdict(AFFECTED, msg("m.all_versions"), "CNA")
-            whole = _WILDCARD.fullmatch(v.get("lessThan") or "")  # 「18.0 以上 18.* 未満」は 18 系を名指ししている
+            whole = _WILDCARD.fullmatch(v.get("lessThan") or "")  # ">= 18.0, < 18.*" names the 18.x line
             named = whole and parse(v.get("version")) and whole[1] == str(branch(version)[0]) == str(branch(v["version"])[0])
             if v.get("status") == "affected" and bounds and (named or all(branch(b) == branch(version) for _, b in bounds)):
                 branch_hit |= r.status == AFFECTED
@@ -241,16 +241,16 @@ def _match_entry(version: str, entry: dict) -> Verdict:
                 if fixed and compare(version, fixed) in (0, 1):
                     branch_fix = fixed
             elif v.get("status") == "affected" and any(op == ">=" and branch(b) == branch(version) for op, b in bounds):
-                r = replace(r, from_branch=True)  # 「7.0.0 以上 7.2.6 未満」は、使用中の系列 (7.0) も評価している
+                r = replace(r, from_branch=True)  # ">= 7.0.0, < 7.2.6" also assesses the line in use (7.0)
             if r.status == UNKNOWN:
                 hits.append(r)
             elif r.status == AFFECTED:
                 hits.append(_apply_changes(version, v, r))
     if branch_fix and not branch_hit:
-        # 「1.30.0〜1.30.9未満」と「0.8以降すべて」の併記では、自系列の修正版を優先する
+        # With both "1.30.0 to <1.30.9" and "all from 0.8", prefer our line's fix
         return Verdict(NOT_AFFECTED, msg("m.fixed_in", branch_fix), "CNA")
     if hits:
-        # 「影響なし」の明示より「影響あり」を優先し、見落としを防ぐ
+        # Prefer explicit "affected" over "not affected" so nothing is missed
         return _worst(sorted(hits, key=lambda h: not h.same_branch))
     if default == "affected":
         return Verdict(AFFECTED, msg("m.not_listed_fixed"), "CNA")
@@ -260,7 +260,7 @@ def _match_entry(version: str, entry: dict) -> Verdict:
 
 
 def _pinned_line(version: str, entry: dict) -> Verdict | None:
-    """Node.js は {version: 22.23.1, lessThanOrEqual: 22.23.1} で「22 系は 22.23.1 まで影響」を表す。"""
+    """Node.js uses {version: 22.23.1, lessThanOrEqual: 22.23.1} for "22.x affected through 22.23.1"."""
     pins = [v["version"] for v in entry.get("versions") or []
             if v.get("status") == "affected" and parse(v.get("version")) and v["version"] == v.get("lessThanOrEqual")]
     line = [p for p in pins if branch(p) == branch(version)] or [p for p in pins if branch(p)[0] == branch(version)[0]]
@@ -272,7 +272,7 @@ _WILDCARD = re.compile(r"v?(\d+(?:\.\d+)*)\.\*")
 
 
 def _expand(op: str, bound: str) -> list[tuple[str, str]]:
-    """4.* を、比較できる範囲に直す。<4.* は「4 系の終わりまで」を表す。"""
+    """Turns 4.* into a comparable range. <4.* means "through the end of 4.x"."""
     m = _WILDCARD.fullmatch(bound)
     if not m:
         return [(op, bound)]
@@ -284,7 +284,7 @@ def _expand(op: str, bound: str) -> list[tuple[str, str]]:
 
 def _cna_ranges(v: dict) -> list[list[tuple[str, str]]] | None:
     raw = (v.get("version") or "").strip()
-    if re.search(r"[<>=]", raw):  # ">= 3.0.0, < 3.0.17" 形式
+    if re.search(r"[<>=]", raw):  # ">= 3.0.0, < 3.0.17" form
         bounds = re.findall(r"(>=|<=|<|>|=)\s*v?([^\s,<>=]+)", raw)
         bounds = [e for op, b in bounds for e in _expand(op, b)]
         return [bounds] if bounds and all(parse(b) for _, b in bounds) else None
@@ -307,7 +307,7 @@ def _cna_ranges(v: dict) -> list[list[tuple[str, str]]] | None:
 
 
 def _apply_changes(version: str, v: dict, hit: Verdict) -> Verdict:
-    """範囲内での状態変化。[{at: 1.27.4, unaffected}, {at: 1.26.3, unaffected}] のように系列別に並ぶ。"""
+    """Status changes within a range, listed per line, e.g. [{at: 1.27.4, unaffected}, {at: 1.26.3, unaffected}]."""
     if v.get("status") != "affected":
         return Verdict(NOT_AFFECTED, msg("m.stated_unaffected"), "CNA")
     fixes = [c["at"] for c in v.get("changes") or [] if c.get("status") == "unaffected" and parse(c.get("at"))]
@@ -336,10 +336,10 @@ def _is_past_fix(version: str, uppers: list[str]) -> bool:
 
 
 # ---- Java ----
-# Oracle は CPU で、サポート中の各系列の「最後の影響版」だけを挙げる。8u391 は 8u391 以前、17.0.9 は 17.0.9 以前を表す。
+# Oracle CPUs list only each supported line's "last affected version": 8u391 means <= 8u391, 17.0.9 means <= 17.0.9.
 
-# 8u391-perf (Enterprise Performance Pack) は、HotSpot などを新しくした別製品。Oracle の通常版には当てはめない。
-# OpenJDK 8 には同じ修正が入ることも入らないこともあるため、判定不能とする
+# 8u391-perf (Enterprise Performance Pack) is a separate product with a newer HotSpot etc. Not applied to regular Oracle builds.
+# OpenJDK 8 may or may not get the same fix, so it's undetermined
 _PERF = "enterprise_performance_pack"
 
 
@@ -350,14 +350,14 @@ def _perf(v: Verdict) -> Verdict:
 
 
 def _java_cpe(version: str, update: str) -> str:
-    """NVD は 8 系以前を 1.8.0 と更新番号 (update391、update_33、update511_b32) に分けて書く。"""
+    """NVD writes 8 and earlier as 1.8.0 plus an update number (update391, update_33, update511_b32)."""
     base = java(version)
     m = re.fullmatch(r"update_?(\d+)(?:_?b\d+)?", update)
     return f"{base}.{int(m[1])}" if m and re.fullmatch(r"[5-8]\.0", base) else base
 
 
 def _java_entry(entry: dict, scheme: str) -> dict:
-    """「Oracle Java SE:8u391」のように製品名の付いた版から GraalVM などの他製品を除き、版をそろえる。"""
+    """Normalizes product-prefixed versions like "Oracle Java SE:8u391", dropping other products such as GraalVM."""
     versions = []
     for v in entry.get("versions") or []:
         prefix, _, raw = (v.get("version") or "").rpartition(":")
@@ -369,7 +369,7 @@ def _java_entry(entry: dict, scheme: str) -> dict:
 
 
 def _java_listed(version: str, entry: dict) -> Verdict | None:
-    """範囲ではなく版だけが並ぶ、Oracle の書き方なら判定する。"""
+    """Decides when only versions are listed, not ranges, in Oracle's style."""
     versions = entry["versions"]
     if any(v.get("lessThan") or v.get("lessThanOrEqual") or v.get("changes") or re.search(r"[<>=*]", v["version"])
            for v in versions):
@@ -385,18 +385,18 @@ def _up_to(version: str, bound: str, source: str) -> Verdict:
     (line, interim), label = branch(bound), java_label(bound)
     if branch(version)[0] != line:
         return Verdict(NOT_AFFECTED, msg("m.other_line", label), source)
-    if line >= 9 and interim:  # 9 以降の 2番目の数字は常に 0。17.1 などは誤記
+    if line >= 9 and interim:  # From 9 on the second number is always 0; 17.1 etc. are typos
         return Verdict(UNKNOWN, msg("m.bad_affected", bound), source)
     if compare(version, bound) <= 0:
         return Verdict(AFFECTED, msg("m.up_to", label), source, same_branch=True)
     if line <= 8:
-        # Oracle の 8u391 と同時に出る OpenJDK は 8u392。それより後で次の更新 (8u401) より前の版は、修正を含むか分からない
+        # OpenJDK 8u392 ships with Oracle 8u391. Builds after it but before the next update (8u401) may lack the fix
         n = _update(bound)
         if _update(version) <= n + 1:
             return Verdict(AFFECTED, msg("m.up_to_same_time", label, java_label(f"{line}.0.{n + 1}")), source, same_branch=True)
         if _update(version) < n // 10 * 10 + 10:
             return Verdict(UNKNOWN, msg("m.up_to_unclear", label, java_label(version)), source)
-    # 17.0.8.1 のような臨時の修正版は、次の定例更新 (17.0.9) の修正を含まない。含むかどうかは個別に確かめる必要がある
+    # Out-of-band fixes like 17.0.8.1 lack the next CPU's (17.0.9) fixes; must be checked individually
     parts, base = re.findall(r"\d+", version), re.findall(r"\d+", bound)
     if line >= 9 and len(parts) > 3 and parts[:3] == (base + ["0", "0"])[:3]:
         return Verdict(UNKNOWN, msg("m.up_to_unclear", label, java_label(version)), source)
@@ -408,16 +408,16 @@ def _update(version: str) -> int:
     return int(m[1]) if m else 0
 
 
-# ---- 優先度 ----
+# ---- Priority ----
 
 def prioritize(status: str, cvss: float | None, percentile: float | None, in_kev: bool,
                internet_facing: bool, minor: bool = False) -> str:
     if in_kev:
         return "critical"
-    if minor:  # OS の提供元が実害なしと評価している
+    if minor:  # The OS vendor rates it as having no real impact
         return "low"
     if internet_facing and ((cvss or 0) >= 9 or (percentile or 0) >= 0.95):
         return "high"
-    if cvss is None or cvss >= 7:  # 未評価を「低」に埋もれさせない
+    if cvss is None or cvss >= 7:  # Don't bury unassessed ones under "low"
         return "medium"
     return "low"

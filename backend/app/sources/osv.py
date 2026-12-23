@@ -1,6 +1,6 @@
-"""OSV (https://osv.dev) によるライブラリの脆弱性の取得。送るのはパッケージ名と版 (purl) だけ。
+"""Library vulnerabilities from OSV (https://osv.dev). Only package names and versions (purl) are sent.
 
-querybatch で版ごとに該当する記録の id を調べ、変わった記録だけ /v1/vulns/{id} で取り直す。
+querybatch finds matching record ids per version; only changed records are refetched via /v1/vulns/{id}.
 """
 
 import logging
@@ -18,10 +18,10 @@ from .http import client, get, send
 log = logging.getLogger(__name__)
 QUERY_URL = "https://api.osv.dev/v1/querybatch"
 VULN_URL = "https://api.osv.dev/v1/vulns/{}"
-BATCH = 1000          # querybatch の上限
-WORKERS = 4           # 記録の取得の並列数
-STALE = "100 minutes"  # worker の間隔 (2時間) より短くし、1回おきになるのを防ぐ
-ROUNDS = 5            # 推奨する版を OSV に確かめ直す回数の上限
+BATCH = 1000          # querybatch limit
+WORKERS = 4           # Parallel record fetches
+STALE = "100 minutes"  # Shorter than the worker interval (2 hours) so it doesn't run only every other time
+ROUNDS = 5            # Max times to recheck recommended versions with OSV
 
 
 def due(conn, only_new: bool = False) -> list[dict]:
@@ -37,7 +37,7 @@ def has_new(conn) -> bool:
 
 
 def sync(only_new: bool = False) -> tuple[int, str]:
-    """only_new は、取り込み直後の部品だけを調べる (画面を待たせないための近道)。"""
+    """only_new checks only just-imported components (shortcut to avoid making the UI wait)."""
     with pool.connection() as conn:
         targets = due(conn, only_new)
     failed: list[str] = []
@@ -55,7 +55,7 @@ def sync(only_new: bool = False) -> tuple[int, str]:
 
 
 def query(http, targets: list[dict], failed: list[str]) -> int:
-    """記録を保存し、記録がすべてそろった版だけ問い合わせ結果を保存する (欠けた版は次回に再試行する)。"""
+    """Save records; save query results only for versions with all records (missing ones retry next time)."""
     count = 0
     for i in range(0, len(targets), BATCH):
         chunk = targets[i:i + BATCH]
@@ -89,7 +89,7 @@ def query(http, targets: list[dict], failed: list[str]) -> int:
 
 
 def _querybatch(http, purls: list[str]) -> list[list[dict]]:
-    """purl ごとの該当記録 ({id, modified})。件数が多い版は、ページを追って全件を集める。"""
+    """Matching records per purl ({id, modified}). For versions with many, page through to collect all."""
     out: list[list[dict]] = [[] for _ in purls]
     pending = {i: None for i in range(len(purls))}
     while pending:
@@ -109,7 +109,7 @@ def _querybatch(http, purls: list[str]) -> list[list[dict]]:
 def _fetch(http, vid: str) -> dict | Exception:
     try:
         return get(http, VULN_URL.format(vid)).json()
-    except Exception as e:  # 1件の失敗で他を止めない
+    except Exception as e:  # One failure doesn't stop the others
         return e
 
 

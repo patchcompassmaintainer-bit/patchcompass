@@ -72,7 +72,7 @@ fieldset label.check { padding: 2px 0; color: var(--text); }
 .popover h2 { margin-top: 0; font-size: 16px; }
 .popover h3 { margin: 16px 0 6px; font-size: 14px; }
 .popover table { margin: 0; font-size: 14px; }
-.popover { font-size: 14px; line-height: 1.6; }  /* 見出し (h1) の中に置いても大きくならないように */
+.popover { font-size: 14px; line-height: 1.6; }  /* So it doesn't get bigger inside a heading (h1) */
 .popover tbody th { color: var(--muted); font-weight: normal; white-space: nowrap; }
 .popover p, .popover ul { margin: 6px 0; font-size: 14px; }
 .popover .close { float: right; }
@@ -80,7 +80,7 @@ fieldset label.check { padding: 2px 0; color: var(--text); }
 .progress .bar { height: 6px; margin-top: 8px; border-radius: 3px; background: light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .15)); overflow: hidden; }
 .progress .bar span { display: block; height: 100%; background: currentColor; transition: width .4s; }
 
-/* 選択中のタブ: 色・太字・下線の3つで示す (色だけに頼らない) */
+/* Selected tab: shown by color, bold, and underline (not color alone) */
 header { padding-bottom: 0; align-items: flex-end; }
 header .brand { padding-bottom: 12px; }
 header nav a { display: inline-block; padding: 4px 2px 10px; border-bottom: 3px solid transparent; color: var(--muted); text-decoration: none; }

@@ -23,7 +23,7 @@ export async function fromDirectory(name: string, _: State): Promise<State> {
   if (!res.ok) return { errors: await errorsOf(res) };
   const { slug, q } = await res.json();
   if (slug) redirect(resultPath(slug, ""));
-  // NVD の識別子が分からない製品は、名前で NVD の製品一覧を検索して候補から選んでもらう
+  // For products with unknown NVD identifiers, search NVD's product list by name and let the user choose
   const started = await post("/api/lookup", { q });
   if (!started.ok) return { errors: await errorsOf(started) };
   const found = (await started.json()).slug;

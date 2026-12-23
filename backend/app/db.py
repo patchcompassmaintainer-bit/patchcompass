@@ -14,7 +14,7 @@ MIGRATION_LOCK = 72001
 
 
 def migrate() -> None:
-    """未適用の migrations/*.sql を順に適用する。複数プロセスの同時起動にはロックで対応。"""
+    """Apply pending migrations/*.sql in order. Concurrent process startup is handled with a lock."""
     with pool.connection() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (MIGRATION_LOCK,))
         conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY)")

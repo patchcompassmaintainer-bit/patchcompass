@@ -72,7 +72,7 @@ export function RefreshForm({ slug, version, label }: { slug: string; version: s
 
 const LIMIT = 300;
 
-/** 完了するまで3秒ごとに画面を読み直す。完了すると、親がこの部品を表示しなくなる */
+/** Reload the page every 3 seconds until done. When done, the parent stops rendering this component */
 export function Waiting({ message }: { message: string }) {
   const router = useRouter();
   const { t } = useI18n();
@@ -88,7 +88,7 @@ export function Waiting({ message }: { message: string }) {
     }, 1000);
     return () => clearInterval(timer);
   }, [router]);
-  // 経過秒は毎秒変わるため、読み上げの対象から外す
+  // Elapsed seconds change every second, so exclude them from screen reader announcements
   return (
     <div role="status" className="notice">
       {elapsed >= LIMIT ? t.search.timeout : <>{message} <span aria-hidden="true">{t.search.elapsed(elapsed)}</span></>}

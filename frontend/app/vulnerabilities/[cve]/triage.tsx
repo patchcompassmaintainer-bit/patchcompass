@@ -10,7 +10,7 @@ export function TriageForm({ items }: { items: { id: number; label: string; acce
   const accepted = choice === "accepted";
   const m = useI18n().t.triageForm;
   return (
-    // action 属性で送ると、エラー時にも入力が初期値に戻り、外した対象が選び直されてしまう
+    // Submitting via the action attribute resets inputs to defaults even on error, reselecting removed targets
     <form className="panel" onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); startTransition(() => action(data)); }}>
       <Result state={state} />
       <fieldset style={{ maxHeight: 320, overflow: "auto" }}><legend>{m.targets}</legend>

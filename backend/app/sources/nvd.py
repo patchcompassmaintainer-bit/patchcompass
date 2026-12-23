@@ -1,4 +1,4 @@
-"""NVD API 2.0。製品ごとに CPE・キーワード・発行元の検索を行い、CPE 未付与の CVE も拾う。"""
+"""NVD API 2.0. Searches by CPE, keyword, and vendor per product, also catching CVEs without CPEs."""
 
 import logging
 import re
@@ -17,8 +17,8 @@ from .http import client, get
 log = logging.getLogger(__name__)
 URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 PAGE = 2000
-FULL_EVERY = timedelta(days=7)      # 差分では分からない「紐付け解除」を定期的に反映
-SYNC_EVERY = timedelta(minutes=100)  # worker の間隔 (2時間) より短くし、1回おきになるのを防ぐ
+FULL_EVERY = timedelta(days=7)      # Periodically apply unlinks, which deltas don't reveal
+SYNC_EVERY = timedelta(minutes=100)  # Shorter than the worker interval (2 hours) so it doesn't run only every other time
 OVERLAP = timedelta(hours=1)
 
 
@@ -26,7 +26,7 @@ _turn = threading.Lock()
 
 
 def pace() -> None:
-    """公開レート制限: 30秒あたり5回 (APIキーありは50回)。定期取得と画面からの検索で、同じ枠を分け合う。"""
+    """Public rate limit: 5 per 30 seconds (50 with an API key). Scheduled fetches and UI searches share it."""
     with _turn:
         time.sleep(0.7 if settings.nvd_api_key else 6.2)
 
@@ -40,7 +40,7 @@ def split_cpe(name: str) -> list[str]:
 
 
 def due_products(conn) -> list[dict]:
-    """導入済みの製品を優先し、未使用のカタログ製品は取得しない。"""
+    """Prioritize installed products; skip unused catalog products."""
     return conn.execute(
         """SELECT p.* FROM products p
            WHERE EXISTS (SELECT 1 FROM installations i WHERE i.product_id = p.id)
@@ -58,7 +58,7 @@ def sync() -> tuple[int, str]:
         for product in products:
             try:
                 total += sync_product(http, product)
-            except Exception as e:  # 1製品の失敗で他を止めない
+            except Exception as e:  # One product failing doesn't stop the others
                 log.exception("nvd: %s failed", product["slug"])
                 failed.append(f"{product['slug']} ({type(e).__name__})")
     if failed:
@@ -67,7 +67,7 @@ def sync() -> tuple[int, str]:
 
 
 def sync_product(http, product: dict, learn=None) -> int:
-    """learn は、CPE で見つかった CVE から発行元の使う製品名を集める関数 (カタログにない製品で使う)。"""
+    """learn collects vendor product names from CVEs found by CPE (used for products not in the catalog)."""
     started = datetime.now(UTC)
     last_full = product["nvd_full_synced_at"]
     full = last_full is None or product["nvd_synced_at"] is None or started - last_full > FULL_EVERY
@@ -82,7 +82,7 @@ def sync_product(http, product: dict, learn=None) -> int:
             cves[c["id"]] = c
     if learn:
         names = sorted({*product["cna_products"], *learn(list(cves.values()), product["cpes"])})
-        if names != product["cna_products"]:  # 新しく分かった製品名は、過去の CVE にもさかのぼって探す
+        if names != product["cna_products"]:  # Search past CVEs too for newly learned product names
             product["cna_products"], window = names, {}
     if product["keyword"]:
         for c in _search(http, {"keywordSearch": product["keyword"], "keywordExactMatch": "", **window}):
@@ -98,11 +98,11 @@ def sync_product(http, product: dict, learn=None) -> int:
     with pool.connection() as conn, conn.cursor() as cur:
         if full and not rows and conn.execute("SELECT 1 FROM product_vulnerabilities WHERE product_id = %s AND via = 'nvd' LIMIT 1",
                                               (product["id"],)).fetchone():
-            raise ValueError(msg("src.nvd_empty"))  # 一時的な異常で、既存の紐付けを消さない
+            raise ValueError(msg("src.nvd_empty"))  # Don't delete existing links on a transient error
         lock_writes(conn)
         now = conn.execute("SELECT cpes FROM products WHERE id = %s", (product["id"],)).fetchone()
         if not now or now["cpes"] != product["cpes"]:
-            return 0  # 取得中に識別子が変わった。次の取得に任せる
+            return 0  # Identifier changed during fetch. Leave it to the next fetch
         cur.executemany(UPSERT, rows)
         cur.executemany("""INSERT INTO product_vulnerabilities (product_id, cve_id) VALUES (%s, %s)
                            ON CONFLICT (product_id, cve_id) DO UPDATE SET via = 'nvd'""",
@@ -120,13 +120,13 @@ def sync_product(http, product: dict, learn=None) -> int:
 
 
 def reject(conn, cve_ids: list[str]) -> None:
-    """却下された CVE を外す。却下を記録し、OS の情報に残っていても再び紐付けない。"""
+    """Remove rejected CVEs. Record the rejection; don't relink even if OS data still has them."""
     conn.execute("DELETE FROM product_vulnerabilities WHERE cve_id = ANY(%s)", (cve_ids,))
     conn.execute("UPDATE vulnerabilities SET nvd_status = 'Rejected', fetched_at = now() WHERE cve_id = ANY(%s)", (cve_ids,))
 
 
 def fetch_cve(http, cve_id: str) -> dict | None:
-    """1件だけ取得して保存用の行にする。NVD に未登録なら None。却下済みかどうかは nvd_status で分かる。"""
+    """Fetch one and make a row to save. None if not in NVD. nvd_status tells if rejected."""
     return next((_row(c) for c in _search(http, {"cveId": cve_id})), None)
 
 
@@ -145,7 +145,7 @@ def _search(http, params: dict):
 
 
 def mentions(cve: dict, product: dict) -> bool:
-    """説明文に名前が出るだけの無関係な CVE (プラグイン等) を除く。"""
+    """Exclude unrelated CVEs that only mention the name in the description (plugins, etc.)."""
     names = {n.lower() for n in product["cna_products"]}
     for src in cve.get("affected", []):
         for a in src.get("affectedData", []):

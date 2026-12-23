@@ -2,7 +2,7 @@ import "server-only";
 import Link from "next/link";
 import { getI18n } from "./lang";
 
-// 既知の最新版より新しい版が入力されたときの警告と、直すためのリンク
+// Warning when a version newer than the known latest is entered, with a link to fix it
 export async function VersionWarning({ slug, product, version, latest, from }:
   { slug: string; product: string; version: string; latest: string; from: "asset" | "lookup" }) {
   const { t } = await getI18n();

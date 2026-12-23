@@ -1,6 +1,6 @@
-"""アプリケーションの依存ライブラリの読み込み (package-lock.json / CycloneDX / SPDX / requirements.txt)。
+"""Reading app dependencies (package-lock.json / CycloneDX / SPDX / requirements.txt).
 
-部品は purl (版を含む) で識別する。外部とは通信しない。
+Components are identified by purl (with version). No external network access.
 """
 
 import json
@@ -10,16 +10,16 @@ from urllib.parse import quote, unquote
 from .i18n import msg
 
 MAX_COMPONENTS = 10_000
-LIMITS = {"name": 300, "version": 100}  # 文字数
+LIMITS = {"name": 300, "version": 100}  # characters
 TEXT = re.compile(r"[^\x00-\x1f\x7f]*")
-# purl の種類と、OSV のエコシステム名
+# purl types and OSV ecosystem names
 ECOSYSTEMS = {"npm": "npm", "pypi": "PyPI", "maven": "Maven", "golang": "Go", "cargo": "crates.io", "gem": "RubyGems",
               "nuget": "NuGet", "composer": "Packagist", "hex": "Hex", "pub": "Pub"}
 MSG = {k: msg(f"sbom.{k}") for k in ("json", "format", "npm_v1", "empty", "encoding")} | {"too_many": msg("sbom.too_many", MAX_COMPONENTS)}
 
 
 def purl_of(type_: str, name: str, version: str) -> tuple[str, str]:
-    """(版つきの purl, 版なしの purl)。name は OSV の表記 (npm は @scope/name、Maven は group:artifact)。"""
+    """(purl with version, purl without). name in OSV form (npm @scope/name, Maven group:artifact)."""
     parts = name.replace(":", "/").split("/") if type_ == "maven" else name.split("/")
     package = f"pkg:{type_}/" + "/".join(quote(p, safe="") for p in parts)
     return with_version(package, version), package
@@ -30,7 +30,7 @@ def with_version(package: str, version: str) -> str:
 
 
 def parse_purl(purl: str) -> dict | None:
-    """pkg:type/namespace/name@version?qualifiers#subpath を部品にする。照合できない種類は ecosystem を '' にする。"""
+    """Turn pkg:type/namespace/name@version?qualifiers#subpath into a component. ecosystem '' if not matchable."""
     m = re.fullmatch(r"pkg:/*([a-zA-Z][a-zA-Z0-9.+-]*)/([^?#]+)(?:\?[^#]*)?(?:#.*)?", purl.strip())
     if not m:
         return None
@@ -56,7 +56,7 @@ def component(type_: str, name: str, version: str, direct: bool | None) -> dict:
 
 
 def parse(content: bytes, filename: str = "") -> tuple[str, list[dict], int, list[str]]:
-    """(形式, 部品, 読み飛ばした数, 誤り)。誤りが1つでもあれば、呼び出し側は登録しない。"""
+    """(format, components, skipped count, errors). If any error, the caller doesn't register."""
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -83,7 +83,7 @@ def parse(content: bytes, filename: str = "") -> tuple[str, list[dict], int, lis
 
 
 def finish(fmt: str, items: list[dict], skipped: int) -> tuple[str, list[dict], int, list[str]]:
-    """同じ purl はまとめ、どれかが直接の依存なら直接とする。"""
+    """Merge identical purls; direct if any of them is a direct dependency."""
     merged: dict[str, dict] = {}
     for c in items:
         if (old := merged.get(c["purl"])) is None:
@@ -106,7 +106,7 @@ def finish(fmt: str, items: list[dict], skipped: int) -> tuple[str, list[dict], 
 
 def _npm(data: dict) -> tuple[list[dict], int]:
     packages = {k: v for k, v in data["packages"].items() if isinstance(v, dict)}
-    direct = set()  # ルートとワークスペースが直接使うもの
+    direct = set()  # Used directly by the root and workspaces
     for path, meta in packages.items():
         if "node_modules/" not in path:
             for key in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
@@ -152,7 +152,7 @@ def _spdx(data: dict) -> tuple[list[dict], int]:
     direct = {r.get("relatedSpdxElement") for r in rels if r.get("relationshipType") == "DEPENDS_ON" and r.get("spdxElementId") in roots}
     direct |= {r.get("spdxElementId") for r in rels
                if r.get("relationshipType") == "DEPENDENCY_OF" and r.get("relatedSpdxElement") in roots}
-    known = bool(direct)  # 依存関係の記載がなければ、直接か分からない
+    known = bool(direct)  # Without dependency info, we can't tell if it's direct
     items, skipped = [], 0
     for p in data.get("packages") or []:
         if not isinstance(p, dict) or p.get("SPDXID") in roots:
@@ -168,9 +168,9 @@ def _spdx(data: dict) -> tuple[list[dict], int]:
 
 
 def _requirements(text: str) -> tuple[list[dict], int]:
-    """name==version の行だけを読む。範囲指定の行は、実際に入る版が分からないため読み飛ばす。"""
+    """Read only name==version lines. Range lines are skipped since the installed version is unknown."""
     items, skipped = [], 0
-    for line in re.sub(r"\\\r?\n", " ", text).splitlines():  # Windows の改行 (CRLF) でも継続行をつなぐ
+    for line in re.sub(r"\\\r?\n", " ", text).splitlines():  # Join continuation lines even with Windows line endings (CRLF)
         line = re.sub(r"(^|\s)#.*", "", line).split(";")[0].strip()
         if not line or line.startswith("-"):
             continue

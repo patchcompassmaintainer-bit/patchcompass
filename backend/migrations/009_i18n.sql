@@ -1,5 +1,5 @@
--- 見送りから戻った理由を、言語に依存しない文言 (app/i18n.py) で返す。API が要求の言語で表示する。
--- findings.reason などに保存済みの日本語の文言は、worker の起動時の再計算で置き換わる。それまでは API が読み替える。
+-- Return reasons for leaving accepted risk as language-neutral messages (app/i18n.py); the API renders them in the request's language.
+-- Japanese messages already stored in findings.reason etc. are replaced by recalculation at worker startup; until then the API translates them.
 CREATE OR REPLACE VIEW open_findings AS
 SELECT x.*,
   CASE WHEN x.state IS NULL THEN 'open'

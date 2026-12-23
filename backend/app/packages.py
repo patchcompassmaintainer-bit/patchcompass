@@ -1,6 +1,6 @@
-"""ライブラリの版の比較と、OSV の影響範囲の評価。DB に触れない純粋関数。
+"""Library version comparison and OSV affected-range evaluation. Pure functions that don't touch the DB.
 
-比べ方が分からない版は推測で比べず、判定を OSV の照合結果に任せる。
+Versions we can't compare aren't guessed at; the verdict is left to OSV's match result.
 """
 
 import math
@@ -13,7 +13,7 @@ from .i18n import msg
 from .matching import AFFECTED, NOT_AFFECTED, UNKNOWN
 
 MSG = {k: msg(f"p.{k}") for k in ("in_range", "listed", "osv_only", "conflict", "no_compare", "no_fix", "unverified")}
-# 13.0 のように省いた桁は 0 とみなす (OSV の照合と同じ)
+# Omitted parts like in 13.0 count as 0 (same as OSV matching)
 _SEMVER = re.compile(r"v?(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?(?:\.(0|[1-9]\d*))?(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?")
 
 
@@ -26,7 +26,7 @@ def semver_key(version: str):
 
 
 def numeric_key(version: str):
-    """1.2.10 のような数字だけの版。Maven などの修飾子 (-RC1, .Final) を含む版は比べない。"""
+    """Purely numeric versions like 1.2.10. Versions with qualifiers like Maven's (-RC1, .Final) aren't compared."""
     if not re.fullmatch(r"\d+(\.\d+)*", version.strip()):
         return None
     parts = [int(p) for p in version.strip().split(".")]
@@ -42,7 +42,7 @@ def pep440_key(version: str):
         return None
 
 
-# エコシステムごとの版の並べ方。ここにない種類は比べない
+# Version ordering per ecosystem. Kinds not here aren't compared
 ORDER = {"npm": semver_key, "Go": semver_key, "crates.io": semver_key, "PyPI": pep440_key,
          "Maven": numeric_key, "NuGet": numeric_key, "RubyGems": numeric_key, "Packagist": numeric_key}
 
@@ -69,7 +69,7 @@ def _key_for(range_type: str, ecosystem: str):
 
 
 def in_range(events: list[dict], version: str, key) -> tuple[bool | None, str | None]:
-    """OSV の仕様どおりに events を版の順に並べてたどる。(該当するか, その区間の修正版)。比べられなければ (None, None)。"""
+    """Walk events in version order per the OSV spec. (in range?, fix for that range). (None, None) if not comparable."""
     target = key(version)
     if target is None:
         return None, None
@@ -103,7 +103,7 @@ class Result:
 
 
 def evaluate(record: dict, ecosystem: str, name: str, version: str) -> Result:
-    """1つの OSV 記録が、その版に影響するか。比べられない範囲があれば UNKNOWN。"""
+    """Whether one OSV record affects the version. UNKNOWN if any range can't be compared."""
     fixes, unknown, listed = [], False, False
     for entry in _entries(record, ecosystem, name):
         listed |= version in (entry.get("versions") or [])
@@ -126,9 +126,9 @@ def evaluate(record: dict, ecosystem: str, name: str, version: str) -> Result:
 
 
 def judge(record: dict, ecosystem: str, name: str, version: str) -> Result:
-    """OSV がこの版に該当すると返した記録を、範囲の記載と照らし合わせる。食い違いは「判定不能」にする。"""
+    """Check records OSV matched to this version against their ranges. Mismatches become "undetermined"."""
     r = evaluate(record, ecosystem, name, version)
-    fixes = ", ".join(sorted(_fixes(record, ecosystem, name))) or None  # 比べられないときは、系列ごとの修正版を並べる
+    fixes = ", ".join(sorted(_fixes(record, ecosystem, name))) or None  # If not comparable, list the fix versions per release line
     if r.status == AFFECTED:
         return r if r.fixed_version or r.reason != MSG["listed"] else Result(AFFECTED, r.reason, fixes)
     if r.status == UNKNOWN:
@@ -139,22 +139,22 @@ def judge(record: dict, ecosystem: str, name: str, version: str) -> Result:
 def _fixes(record: dict, ecosystem: str, name: str) -> set[str]:
     fixed = {str(e["fixed"]) for a in _entries(record, ecosystem, name) for rng in a.get("ranges") or []
              for e in rng.get("events") or [] if "fixed" in e}
-    if ecosystem == "Go":  # OSV は v なしで書くが、Go のモジュールの版は v1.2.4 の形 (go get にそのまま使える)
+    if ecosystem == "Go":  # OSV omits the v, but Go module versions look like v1.2.4 (usable as-is with go get)
         return {f if f.startswith("v") else f"v{f}" for f in fixed}
     return fixed
 
 
 def recommend(ecosystem: str, name: str, version: str, records: list[dict], hits: dict[str, set]) -> tuple[str | None, str]:
-    """既知の記録をすべて解消する最小の版。hits は OSV に問い合わせ済みの版と、該当した記録の id。
+    """Smallest version resolving all known records. hits: versions queried in OSV and ids of matched records.
 
-    範囲の記載で影響がなく、OSV も該当なしとした版を選ぶ。まだ問い合わせていない版は、未確認として返す (worker が確かめる)。
+    Choose a version unaffected per ranges and with no OSV match. Unqueried ones return as unchecked (worker checks them).
     """
     key = ORDER.get(ecosystem)
     if not key or key(version) is None:
         return None, MSG["no_compare"]
     current = key(version)
     candidates = {c for r in records for c in _fixes(r, ecosystem, name)}
-    # 使用中が正式版なら、プレリリース版は勧めない
+    # If a stable release is in use, don't recommend prereleases
     usable = [c for c in candidates if key(c) is not None and key(c) > current and (prerelease(current) or not prerelease(key(c)))]
     for c in sorted(usable, key=key):
         if hits.get(c) or any(evaluate(r, ecosystem, name, c).status == AFFECTED for r in records):
@@ -163,7 +163,7 @@ def recommend(ecosystem: str, name: str, version: str, records: list[dict], hits
     return None, MSG["no_fix"]
 
 
-# CVSS 3.x の基本値。OSV はベクトルだけを持つため計算する
+# CVSS 3.x base score. OSV only has the vector, so compute it
 _W = {"AV": {"N": .85, "A": .62, "L": .55, "P": .2}, "AC": {"L": .77, "H": .44}, "UI": {"N": .85, "R": .62},
       "C": {"H": .56, "L": .22, "N": 0}, "I": {"H": .56, "L": .22, "N": 0}, "A": {"H": .56, "L": .22, "N": 0}}
 _PR = {"U": {"N": .85, "L": .62, "H": .27}, "C": {"N": .85, "L": .68, "H": .5}}
@@ -190,5 +190,5 @@ def cvss3_score(vector: str) -> float | None:
     return _roundup(min(impact + exploit if scope == "U" else 1.08 * (impact + exploit), 10))
 
 
-# GitHub の評価だけがあるときに、優先度の判定に使う値 (表示はしない)
+# Used for priority when only GitHub's rating exists (not displayed)
 SEVERITY_FLOOR = {"CRITICAL": 9.0, "HIGH": 7.0, "MODERATE": 4.0, "MEDIUM": 4.0, "LOW": 0.1}

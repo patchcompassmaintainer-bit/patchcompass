@@ -46,11 +46,11 @@ def test_backported_fix():
 
 
 def test_third_party_repository_is_not_cleared():
-    # nginx.org の 1.30.4 は版番号では大きいが、Ubuntu の修正が入っているとは限らない
+    # nginx.org 1.30.4 is higher by number but may lack Ubuntu's fix
     rows = [("ubuntu:24.04", "fixed", "1.24.0-2ubuntu7.19")]
     assert status("1.30.4-1~noble", "ubuntu:24.04", rows) == "unknown"
     assert status("1.30.4-1~noble", "ubuntu:24.04", [], ships=["1.24.0-2ubuntu7.19"]) == "unknown"
-    # PGDG の postgresql-16 は 22.04 に存在せず、影響一覧に無いことを根拠にできない
+    # PGDG postgresql-16 isn't in 22.04, so absence from the list proves nothing
     assert status("16.4-1.pgdg22.04+1", "ubuntu:22.04", [], package="postgresql-16") == "unknown"
 
 
@@ -79,9 +79,9 @@ def test_combine_trusts_os_unless_fix_is_in_newer_branch():
     def os_says(fixed):
         return Verdict("affected", "", "Red Hat", fixed)
 
-    # CVE-2023-3446: NVD の範囲外でも、RHEL は 3.0.7 に修正を入れている
+    # CVE-2023-3446: outside NVD's range, but RHEL has fixed it in 3.0.7
     assert combine(no, os_says("1:3.0.7-27.el9"), "1:3.0.7-16.el9_2").status == "affected"
-    # CVE-2024-12797: 3.2 で入り込んだ脆弱性。3.0.7 には無い
+    # CVE-2024-12797: introduced in 3.2; not in 3.0.7
     assert combine(no, os_says("1:3.2.2-6.el9_5.1"), "1:3.0.7-16.el9_2").status == "not_affected"
     assert combine(no, os_says(None), "1:3.0.7-16.el9_2").status == "affected"
     assert combine(no, Verdict("unknown", "", ""), "1:3.0.7-16.el9_2").status == "not_affected"
@@ -96,8 +96,8 @@ def test_rhel_modules_match_stream():
     rows = [("rhel:8", "fixed", "1:1.22.1-1.module+el8.8.0+1"), ("rhel:8", "fixed", "1:1.24.0-1.module+el8.10.0+2")]
     assert status("1:1.22.0-1.module+el8.7.0+9", "rhel:8", rows) == "affected"
     assert status("1:1.24.0-1.module+el8.10.0+2", "rhel:8", rows) == "not_affected"
-    assert status("1:1.20.1-1.module+el8.7.0+9", "rhel:8", rows) == "unknown"  # 系列の修正なし
-    assert status("1:1.22.1-9.el8", "rhel:8", rows) == "unknown"  # モジュール版ではない
+    assert status("1:1.20.1-1.module+el8.7.0+9", "rhel:8", rows) == "unknown"  # No fix for the line
+    assert status("1:1.22.1-9.el8", "rhel:8", rows) == "unknown"  # Not a module build
     state = [*rows, ("rhel:8", "not_affected", None, "1.20")]
     assert status("1:1.20.1-1.module+el8.7.0+9", "rhel:8", state) == "not_affected"
 
@@ -152,10 +152,10 @@ def test_same_branch_third_party_is_not_cleared():
     assert status("8.3.10-1+ubuntu24.04.1+deb.sury.org+1", "ubuntu:24.04", php, package="php8.3") == "unknown"
     ha = [("ubuntu:24.04", "fixed", "2.8.5-1ubuntu3.2")]
     assert status("2.8.10-1ppa1~noble", "ubuntu:24.04", ha, package="haproxy") == "unknown"
-    # 目印がなくても、OS が配布したと確認できない新しい版は断定しない
+    # Even without a marker, don't conclude for a newer version not confirmed as OS-shipped
     assert status("2.8.10-1", "ubuntu:24.04", ha, package="haproxy") == "unknown"
     assert status("2.8.10-1", "ubuntu:24.04", [], package="haproxy", ships=["2.8.5-1ubuntu3.2"]) == "unknown"
-    # OS 自身が配布した版は、別の CVE の修正版から確認できる
+    # A version shipped by the OS is confirmed via another CVE's fix version
     assert status("2.8.10-1ubuntu1", "ubuntu:24.04", ha, package="haproxy", ships=["2.8.10-1ubuntu1"]) == "not_affected"
 
 
@@ -222,7 +222,7 @@ def test_redis_module_stream_spans_minor_versions():
     row = [Status("almalinux:8", "redis", "fixed", fixed)]
     assert evaluate("6.0.9-5.module_el8.4.0+2584+1bb0d2aa", "almalinux:8", ["redis"], "major", row, known)[0].status == "affected"
     assert evaluate("5.0.3-5.module_el8.4.0+2583+b9845322", "almalinux:8", ["redis"], "major", row, known)[0].status == "unknown"
-    # Debian 12 の Redis は 7.0。redis.io の 7.2 を OS の情報で除外しない
+    # Debian 12's Redis is 7.0; don't exclude redis.io 7.2 using OS data
     debian = known_streams([("debian:12", "redis", "5:7.0.15-1~deb12u3")], "major")
     rows = [Status("debian:12", "redis", "fixed", "5:7.0.15-1~deb12u3")]
     assert evaluate("5:7.2.4-1", "debian:12", ["redis"], "major", rows, debian)[0].status == "unknown"
@@ -247,6 +247,6 @@ def test_java_packages():
     assert status("1:1.8.0.402.b06-2.el8", "rhel:8", rows, package="java-1.8.0-openjdk", mode="major") == "not_affected"
     rows = [("debian:12", "fixed", "17.0.10+7-1~deb12u1")]
     assert status("17.0.9+9-1~deb12u1", "debian:12", rows, package="openjdk-17", mode="major") == "affected"
-    # Ubuntu 22.04 の 11 は openjdk-lts。系列の違う 21 を openjdk-lts の情報で判定しない
+    # Ubuntu 22.04's 11 is openjdk-lts; don't judge 21 (another line) by openjdk-lts data
     rows = [("ubuntu:22.04", "fixed", "11.0.22+7-0ubuntu2~22.04.1")]
     assert status("21.0.1+12-1~22.04", "ubuntu:22.04", rows, package="openjdk-lts", mode="major") == "unknown"

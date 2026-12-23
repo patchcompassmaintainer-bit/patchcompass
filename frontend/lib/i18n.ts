@@ -1,11 +1,11 @@
-// 表示言語の辞書。サーバーとブラウザの両方から読み込むため、server-only の機能は使わない。
-// 言語は Cookie "lang" (en | ja) で選ぶ。未設定なら英語 (ブラウザの言語設定には従わない)
+// Display language dictionaries. Loaded from both server and browser, so no server-only features are used.
+// Language is chosen by the "lang" cookie (en | ja). Defaults to English if unset (browser language settings are not followed)
 export type Lang = "en" | "ja";
 export const LANGS: readonly Lang[] = ["en", "ja"];
 export const LANG_NAMES: Record<Lang, string> = { en: "English", ja: "日本語" };
 export const LANG_COOKIE = "lang";
 export const parseLang = (v: string | null | undefined): Lang => (v === "ja" ? "ja" : "en");
-/** Accept-Language の先頭の言語が ja なら日本語、それ以外は英語 */
+/** Japanese if the first language in Accept-Language is ja, otherwise English */
 export const fromAcceptLanguage = (h: string | null | undefined): Lang =>
   (h ?? "").split(",")[0].trim().split(";")[0].split("-")[0].toLowerCase() === "ja" ? "ja" : "en";
 
@@ -528,12 +528,12 @@ const ja: Messages = {
 export const MESSAGES: Record<Lang, Messages> = { en, ja };
 export const installName = (t: Messages, kind: string): string => (t.install as Record<string, string>)[kind] ?? kind;
 
-// 日時は言語に合わせた書式で、常に TZ (既定 Asia/Tokyo) の時刻で表す
+// Dates and times are formatted for the language, always in TZ time (default Asia/Tokyo)
 export const DEFAULT_TZ = "Asia/Tokyo";
-// ICU の版によって空白の文字 (U+202F など) が変わるため、サーバーとブラウザで同じになるよう揃える
+// The space character (e.g. U+202F) varies by ICU version, so normalize it so server and browser output match
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, " ");
 const parse = (v: string) => {
-  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(v); // 日付だけの値は時差でずらさない
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(v); // Don't shift date-only values by time zone
   return { d: new Date(dateOnly ? `${v}T00:00:00Z` : v), dateOnly };
 };
 

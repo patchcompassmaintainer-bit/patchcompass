@@ -1,2 +1,2 @@
--- NVD の sourceIdentifier。説明文に製品名がなく、NVD の分析も済んでいない CVE を拾う
+-- NVD sourceIdentifier. Catches CVEs whose description lacks the product name and that NVD hasn't analyzed
 ALTER TABLE products ADD COLUMN cna_sources text[] NOT NULL DEFAULT '{}';

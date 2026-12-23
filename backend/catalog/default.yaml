@@ -1,14 +1,14 @@
-# 製品カタログ。このディレクトリに *.yaml を追加すると起動時に読み込まれる。
-#   slug         : CSV で指定する識別子
-#   eol_slug     : https://endoflife.date/ の製品ID
-#   cpes         : NVD の vendor:product (改名があれば複数)
-#   cna_products : CVE 発行元が使う製品名。一般的な名前は "vendor|product" で限定
-#   keyword      : CPE 未付与の CVE を拾う NVD 全文検索の語句。説明文に現れるもの
-#   cna_sources  : 製品の開発元が CVE を発行しているとき、その NVD の sourceIdentifier (任意)
-#   deb_packages : Debian / Ubuntu のソースパッケージ名。{major} {minor} は 16、8.3 のように展開
-#   rpm_packages : RHEL 系のソースパッケージ名
-#   stream       : 同じ保守系列とみなす単位。PostgreSQL のように 16.x が1系列なら major (既定 minor)
-#   version_scheme: 版の体系。java (Oracle Java SE) と openjdk は 8u392 や 1.8.0_392 を読み、Oracle の「各系列の最後の影響版」の書き方に従う
+# Product catalog. Add *.yaml files to this directory and they are loaded at startup.
+#   slug         : identifier used in CSV
+#   eol_slug     : product ID on https://endoflife.date/
+#   cpes         : NVD vendor:product (several if renamed)
+#   cna_products : product names used by the CVE CNA. Narrow generic names with "vendor|product"
+#   keyword      : NVD full-text search phrase to catch CVEs without CPEs; one that appears in descriptions
+#   cna_sources  : NVD sourceIdentifier of the product's vendor when it issues CVEs itself (optional)
+#   deb_packages : Debian / Ubuntu source package names. {major} {minor} expand like 16, 8.3
+#   rpm_packages : RHEL-family source package names
+#   stream       : unit treated as one maintenance line. major if 16.x is one line as in PostgreSQL (default minor)
+#   version_scheme: version scheme. java (Oracle Java SE) and openjdk read 8u392 and 1.8.0_392 and follow Oracle's "last affected version per line" style
 - {slug: nginx, name: nginx, eol_slug: nginx, cpes: ["f5:nginx", "f5:nginx_open_source", "nginx:nginx"], cna_products: ["NGINX Open Source", "nginx|nginx"], keyword: NGINX Open Source, deb_packages: ["nginx"], rpm_packages: ["nginx"]}
 - {slug: apache-httpd, name: Apache HTTP Server, eol_slug: apache-http-server, cpes: ["apache:http_server"], cna_products: ["Apache HTTP Server"], cna_sources: ["security@apache.org"], keyword: Apache HTTP Server, deb_packages: ["apache2"], rpm_packages: ["httpd"]}
 - {slug: tomcat, name: Apache Tomcat, eol_slug: tomcat, cpes: ["apache:tomcat"], cna_products: ["Apache Tomcat"], cna_sources: ["security@apache.org"], keyword: Apache Tomcat, deb_packages: ["tomcat{major}"], rpm_packages: ["tomcat{major}", "tomcat"], stream: major}
@@ -22,6 +22,6 @@
 - {slug: nodejs, name: Node.js, eol_slug: nodejs, cpes: ["nodejs:node.js"], cna_products: ["nodejs|node", "Node.js"], keyword: Node.js, deb_packages: ["nodejs"], rpm_packages: ["nodejs{major}", "nodejs"], stream: major}
 - {slug: haproxy, name: HAProxy, eol_slug: haproxy, cpes: ["haproxy:haproxy"], cna_products: ["HAProxy"], keyword: HAProxy, deb_packages: ["haproxy"], rpm_packages: ["haproxy"]}
 - {slug: rabbitmq, name: RabbitMQ, eol_slug: rabbitmq, cpes: ["vmware:rabbitmq", "pivotal_software:rabbitmq", "broadcom:rabbitmq_server"], cna_products: ["rabbitmq|rabbitmq-server"], keyword: RabbitMQ, deb_packages: ["rabbitmq-server"], rpm_packages: ["rabbitmq-server"]}
-# OpenJDK と Oracle Java SE は、同じ Oracle の CVE で判定する。OpenJDK の EOL は Eclipse Temurin (Adoptium) の期間を使う
+# OpenJDK and Oracle Java SE are judged by the same Oracle CVEs. OpenJDK EOL uses Eclipse Temurin (Adoptium) dates
 - {slug: openjdk, name: OpenJDK, eol_slug: eclipse-temurin, cpes: ["oracle:openjdk", "oracle:jdk", "oracle:jre", "oracle:java_se"], cna_products: ["Oracle Java SE", "Java SE JDK and JRE", "Java SE", "oracle corporation|java", "oracle|java_se", "Oracle Java SE, Oracle GraalVM for JDK, Oracle GraalVM Enterprise Edition"], keyword: Oracle Java SE, deb_packages: ["openjdk-{major}", "openjdk-lts"], rpm_packages: ["java-{major}-openjdk", "java-{minor}.0-openjdk"], stream: major, version_scheme: openjdk}
 - {slug: oracle-java, name: Oracle Java SE, eol_slug: oracle-jdk, cpes: ["oracle:jdk", "oracle:jre", "oracle:java_se"], cna_products: ["Oracle Java SE", "Java SE JDK and JRE", "Java SE", "oracle corporation|java", "oracle|java_se", "Oracle Java SE, Oracle GraalVM for JDK, Oracle GraalVM Enterprise Edition"], keyword: Oracle Java SE, stream: major, version_scheme: java}

@@ -3,8 +3,8 @@ import { usePathname } from "next/navigation";
 import { LANGS, LANG_COOKIE, LANG_NAMES } from "@/lib/i18n";
 import { useI18n } from "./i18n-client";
 
-// 選ぶとすぐ切り替わる。JavaScript が有効なら Cookie を書いてページを読み直し (絞り込みなどの条件も残る)、
-// 無効なら「変更」ボタンで /language に送り、同じことをする
+// Switches as soon as chosen. With JavaScript, writes a cookie and reloads the page (keeping filters, etc.);
+// without it, the "Change" button posts to /language, which does the same
 export function LangSwitch() {
   const { lang, t } = useI18n();
   const path = usePathname();

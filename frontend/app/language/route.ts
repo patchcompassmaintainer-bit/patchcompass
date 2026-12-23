@@ -4,8 +4,8 @@ import { LANG_COOKIE, parseLang } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
-// JavaScript が無効なときの言語切り替え。Cookie を設定して元のページへ戻す。
-// Referrer-Policy: no-referrer のため、フォームの POST (Server Action) は Origin が null になり使えない
+// Language switch when JavaScript is disabled. Sets the cookie and returns to the original page.
+// With Referrer-Policy: no-referrer, a form POST (Server Action) has a null Origin, so it can't be used
 export function GET(req: NextRequest) {
   const lang = parseLang(req.nextUrl.searchParams.get("lang"));
   const back = req.nextUrl.searchParams.get("back");

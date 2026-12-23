@@ -1,4 +1,4 @@
-"""アプリケーションの依存ライブラリと、その照合結果 (app_findings)。外部とは通信しない (OSV への問い合わせは worker)。"""
+"""App dependencies and their findings (app_findings). No external access (OSV queries are done by the worker)."""
 
 from .config import settings
 from .i18n import msg
@@ -7,11 +7,11 @@ from .packages import SEVERITY_FLOOR, judge, recommend
 from .sbom import with_version
 
 APP_LOCK = 72005
-LIMITS = {"name": 200, "environment": 100, "owner": 200}  # 文字数
+LIMITS = {"name": 200, "environment": 100, "owner": 200}  # characters
 
 
 def lock(conn) -> None:
-    """照合結果の書き込みを直列にする (定期取得と、画面からの取り込み直後の照合が重なるため)。"""
+    """Serialize findings writes (scheduled fetches and matching right after UI import can overlap)."""
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (APP_LOCK,))
 
 
@@ -20,7 +20,7 @@ class UnknownAsset(Exception):
 
 
 def save(conn, app: dict, fmt: str, components: list[dict]) -> int:
-    """アプリの部品を置き換える。属性は空欄なら登録済みの値を残し、「-」で消す。版が同じ部品は照合結果を引き継ぐ。"""
+    """Replace an app's components. Blank attributes keep registered values; "-" clears. Same-version parts keep their findings."""
     asset_id = None
     if app.get("asset"):
         row = conn.execute("SELECT id FROM assets WHERE name = %s", (app["asset"],)).fetchone()
@@ -54,7 +54,7 @@ def save(conn, app: dict, fmt: str, components: list[dict]) -> int:
 
 
 def recompute(conn, app_ids: list[int] | None = None) -> set[tuple[str, str, str]]:
-    """OSV の問い合わせ結果 (DB) から照合結果と推奨する版を作り直す。まだ OSV に確かめていない推奨版の (purl, package, version) を返す。"""
+    """Rebuild findings and recommended versions from OSV results (DB). Return (purl, package, version) of unchecked ones."""
     lock(conn)
     comps = conn.execute(
         """SELECT c.*, a.internet_facing, q.vuln_ids FROM app_components c JOIN applications a ON a.id = c.application_id
@@ -75,7 +75,7 @@ def recompute(conn, app_ids: list[int] | None = None) -> set[tuple[str, str, str
     unchecked = set()
     for c in comps:
         rows = []
-        # 取り下げられた記録は数えない。同じ脆弱性の別名 (GHSA と PYSEC など) は1件にまとめる
+        # Don't count withdrawn records. Merge aliases of one vuln (GHSA and PYSEC, etc.) into one
         for group in same_vulns([records[i] for i in c["vuln_ids"] or [] if i in records and not records[i]["withdrawn"]]):
             rep = min(group, key=lambda r: (r["cvss"] is None, not r["id"].startswith("GHSA-"), r["id"]))
             results = [judge(r, c["ecosystem"], c["name"], c["version"]) for r in [rep, *(r for r in group if r is not rep)]]
@@ -103,7 +103,7 @@ def recompute(conn, app_ids: list[int] | None = None) -> set[tuple[str, str, str
 
 
 def same_vulns(recs: list[dict]) -> list[list[dict]]:
-    """id か別名を共有する記録をまとめる。"""
+    """Group records sharing an id or alias."""
     groups: list[tuple[set, list]] = []
     for r in recs:
         names, members = {r["id"], *r["aliases"]}, [r]
@@ -115,7 +115,7 @@ def same_vulns(recs: list[dict]) -> list[list[dict]]:
     return [g[1] for g in groups]
 
 
-# 期限は「その優先度になった日」から数える。再発時は数え直す (service._UPSERT と同じ規則)
+# Due dates count from the day it reached that priority; reset on recurrence (same rule as service._UPSERT)
 _UPSERT = """
 INSERT INTO app_findings AS f (component_id, vuln_id, status, priority, reason, fixed_version, due_date)
 VALUES (%(comp)s, %(vuln)s, %(status)s, %(priority)s, %(reason)s, %(fixed)s, current_date + %(sla)s::int)
@@ -160,7 +160,7 @@ def list_apps(conn) -> list[dict]:
 
 
 def findings(conn, application: str = "", status: str = "affected", priority: str = "", limit: int = 5000, offset: int = 0) -> list[dict]:
-    """status は affected / unknown / all。"""
+    """status is affected / unknown / all."""
     return conn.execute(
         f"""SELECT f.id, a.name AS application, a.internet_facing, f.vuln_id, v.cve_ids, v.summary, v.severity,
               COALESCE(v.cvss_score, (SELECT max(n.cvss_score) FROM vulnerabilities n WHERE n.cve_id = ANY(v.cve_ids)))::float

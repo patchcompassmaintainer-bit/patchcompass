@@ -7,7 +7,7 @@ import { getI18n, getLang } from "./lang";
 
 const BASE = process.env.API_URL ?? "http://api:8000";
 
-// Cloud Run のサービス間認証。API_AUDIENCE を設定したときだけ使う。
+// Service-to-service auth on Cloud Run. Used only when API_AUDIENCE is set.
 async function platformAuth(): Promise<Record<string, string>> {
   const audience = process.env.API_AUDIENCE;
   if (!audience) return {};
@@ -21,17 +21,17 @@ async function platformAuth(): Promise<Record<string, string>> {
 
 export async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const lang = await getLang();
-  const auth = await authenticate(await headers(), process.env, lang); // proxy に加え、データ取得の直前でも確認する
+  const auth = await authenticate(await headers(), process.env, lang); // Checked right before data fetching too, in addition to proxy
   if ("status" in auth) throw new Error(auth.message);
   return fetch(BASE + path, {
     ...init,
     cache: "no-store",
-    // API は Accept-Language の言語で文言を返す
+    // The API returns text in the Accept-Language language
     headers: { ...init.headers, ...(await platformAuth()), "x-api-token": process.env.API_TOKEN ?? "", "x-actor": encodeURIComponent(auth.user), "accept-language": lang },
   });
 }
 
-// 利用者の認証を通らない、自動収集の受け口専用。トークンの確認は API が行う
+// Only for the automated collection endpoint, which bypasses user auth. The API verifies the token
 export async function forwardReport(asset: string, token: string, body: ArrayBuffer, lang: Lang): Promise<Response> {
   return fetch(`${BASE}/api/ingest?asset=${encodeURIComponent(asset)}`, {
     method: "POST", body, cache: "no-store",

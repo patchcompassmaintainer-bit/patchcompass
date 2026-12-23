@@ -1,4 +1,4 @@
-"""存在しない版 (別製品の版の取り違えなど) を「影響なし」にしないこと。"""
+"""Nonexistent versions (e.g. mixed up with another product's) must not become "not affected"."""
 from datetime import UTC, datetime
 
 from app.i18n import render
@@ -12,7 +12,7 @@ def vuln(cve, *ranges, exact=()):
     matches = [{"vulnerable": True, "criteria": "cpe:2.3:a:vercel:next.js:*:*:*:*:*:node.js:*:*",
                 "versionStartIncluding": s, "versionEndExcluding": e} for s, e in ranges]
     matches += [{"vulnerable": True, "criteria": f"cpe:2.3:a:vercel:next.js:{v}:*:*:*:*:node.js:*:*"} for v in exact]
-    matches += [{"vulnerable": True, "criteria": "cpe:2.3:a:facebook:react:19.0.0:*:*:*:*:*:*:*"}]  # 別製品の版は数えない
+    matches += [{"vulnerable": True, "criteria": "cpe:2.3:a:facebook:react:19.0.0:*:*:*:*:*:*:*"}]  # Other products' versions don't count
     return {"cve_id": cve, "cvss_score": 10.0, "configurations": [{"nodes": [{"cpeMatch": matches}]}], "affected": [], "percentile": 0.5,
             "in_kev": False, "via": "nvd", "published": datetime(2025, 12, 3, tzinfo=UTC), "recent": False}
 
@@ -32,7 +32,7 @@ def test_known_latest_comes_from_releases_and_nvd_ranges():
 
 def test_beyond_known_only_for_a_larger_major_version():
     assert beyond_known(NEXT, "19.0.0", "upstream", "16.0.7")
-    assert not beyond_known(NEXT, "16.9.0", "upstream", "16.0.7")  # 新しい小版は出たばかりかもしれない
+    assert not beyond_known(NEXT, "16.9.0", "upstream", "16.0.7")  # A new minor version may have just been released
     assert not beyond_known(NEXT, "19.0.0", "distro", "16.0.7")
     assert not beyond_known(NEXT, "19.0.0", "upstream", None)
 
@@ -42,5 +42,5 @@ def test_nonexistent_version_is_undetermined_not_unaffected():
     rows = judge(NEXT, VULNS, data, inst("19.0.0"))
     assert [r["status"] for r in rows] == ["unknown", "unknown"]
     assert "16.0.7" in render(rows[0]["reason"])
-    assert [r["cve"] for r in judge(NEXT, VULNS, data, inst("16.0.6"))] == ["CVE-2025-55182"]  # 実在する版は通常どおり
+    assert [r["cve"] for r in judge(NEXT, VULNS, data, inst("16.0.6"))] == ["CVE-2025-55182"]  # Real versions behave as usual
     assert judge(NEXT, VULNS, data, inst("16.0.7")) == []

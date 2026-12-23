@@ -19,7 +19,7 @@ from .ingest import IngestError, authorized, ingest
 from .service import UnknownProduct, beyond_known, lock_writes, parse_csv, recompute_assets, register
 
 MAX_CSV_BYTES = 2_000_000
-MAX_SBOM_BYTES = 2_000_000  # Web の取り込み上限 (3MB) と、前段のプロキシの例に収まる大きさ
+MAX_SBOM_BYTES = 2_000_000  # Fits the web upload limit (3MB) and a typical upstream proxy limit
 
 
 @asynccontextmanager
@@ -37,14 +37,14 @@ def authorize(x_api_token: str = Header("")) -> None:
 
 
 class Response(JSONResponse):
-    """文言 (i18n.msg) を、要求の Accept-Language の言語で返す。"""
+    """Return messages (i18n.msg) in the language of the request's Accept-Language."""
 
     def render(self, content) -> bytes:
         return super().render(i18n.render(content))
 
 
 class Language:
-    """Accept-Language の先頭が ja なら日本語、それ以外は英語。応答を作り終えるまで i18n.current に入れておく。"""
+    """Japanese if Accept-Language starts with ja, else English. Kept in i18n.current until the response is built."""
 
     def __init__(self, app):
         self.app = app
@@ -78,9 +78,9 @@ def audit(conn, who: str, action: str, detail: dict) -> None:
     conn.execute("INSERT INTO audit_logs (actor, action, detail) VALUES (%s, %s, %s)", (who, action, Jsonb(detail)))
 
 
-# インストール済みバージョンが属するリリース系列 (最長一致)
-MAX_ITEMS = 5000  # CVE のページで一度に扱う資産数の上限
-# 件数は1回でまとめて数える。導入ごとに数えると、資産が増えたときに極端に遅くなる
+# Release cycle the installed version belongs to (longest match)
+MAX_ITEMS = 5000  # Max assets handled at once on a CVE page
+# Count all in one query. Counting per installation gets extremely slow as assets grow
 COUNT_JOIN = """
 LEFT JOIN (
   SELECT installation_id, count(*) FILTER (WHERE status = 'affected') AS affected, count(*) FILTER (WHERE status = 'unknown') AS unknown
@@ -89,14 +89,14 @@ LEFT JOIN (
 """
 CYCLE_JOIN = """
 LEFT JOIN LATERAL (
-  SELECT CASE WHEN (SELECT version_scheme FROM products WHERE id = i.product_id) IN ('java', 'openjdk')  -- 1.8.0_392 と jdk-17.0.9 を読む
+  SELECT CASE WHEN (SELECT version_scheme FROM products WHERE id = i.product_id) IN ('java', 'openjdk')  -- read 1.8.0_392 and jdk-17.0.9
     THEN regexp_replace(regexp_replace(i.version, '^(jdk|jre|openjdk)?-?', ''), '^1\\.([5-8])\\.0[._]', '\\1u')
     ELSE regexp_replace(i.version, '^([0-9]+:|v)', '') END AS v
 ) iv ON true
 LEFT JOIN LATERAL (
   SELECT r.* FROM releases r
   WHERE r.product_id = i.product_id
-    AND i.install_type = 'upstream'  -- OS 標準版のサポート期間は OS に従う
+    AND i.install_type = 'upstream'  -- support for OS packages follows the OS
     AND (iv.v = r.cycle OR iv.v ~ ('^' || regexp_replace(r.cycle, '([.+])', '\\\\\\1', 'g') || '[^0-9]'))
   ORDER BY length(r.cycle) DESC LIMIT 1
 ) rel ON true
@@ -164,11 +164,11 @@ def dashboard():
             "sources": sources, "advisories": advisories, "silent": silent, "sync": progress}
 
 
-SOURCES = ("kev", "epss", "eol", "jvn", "nvd", "distro", "osv")  # worker が取得する順
+SOURCES = ("kev", "epss", "eol", "jvn", "nvd", "distro", "osv")  # Order the worker fetches in
 
 
 def sync_progress(conn) -> dict:
-    """最後の更新依頼の状態。queued=順番待ち, running=取得中, done=完了, stalled=3時間たっても終わらない。"""
+    """State of the last refresh request. queued=waiting, running=fetching, done=finished, stalled=unfinished after 3 hours."""
     r = conn.execute("SELECT * FROM sync_requests ORDER BY id DESC LIMIT 1").fetchone()
     busy = conn.execute("""SELECT source FROM source_runs WHERE finished_at IS NULL AND started_at > now() - interval '3 hours'
                            ORDER BY started_at DESC LIMIT 1""").fetchone()
@@ -192,7 +192,7 @@ def sync_progress(conn) -> dict:
 
 @app.get("/api/settings", dependencies=auth)
 def app_settings():
-    """画面の説明に使う設定値。秘密情報は含めない。"""
+    """Settings used for on-screen explanations. No secrets."""
     return {"sla_days": settings.sla_days}
 
 
@@ -232,7 +232,7 @@ def findings(status: Literal["affected", "unknown", "all"] = "affected",
                   AND (NOT %(overdue)s OR f.due_date < current_date)
                 ORDER BY {PRIORITY_ORDER}, v.cvss_score DESC NULLS FIRST, f.cve_id DESC, a.name
                 LIMIT %(limit)s OFFSET %(offset)s""", params).fetchall()
-    if not rows and page > 1:  # 最後のページを過ぎていても、件数は正しく返す
+    if not rows and page > 1:  # Return the correct count even past the last page
         return findings(status, priority, product, asset, cve, overdue, triage, 1, 1) | {"page": page, "size": size, "items": []}
     total = rows[0]["total"] if rows else 0
     return {"total": total, "page": page, "size": size, "items": rows}
@@ -263,7 +263,7 @@ def products():
 
 @app.delete("/api/products/{slug}", dependencies=auth)
 def delete_product(slug: str, who: str = Depends(actor)):
-    """検索で追加した製品を消す。カタログの製品と、資産に登録されている製品は消せない。"""
+    """Delete a product added by search. Catalog products and products registered on assets can't be deleted."""
     with pool.connection() as conn:
         lock_writes(conn)
         p = conn.execute("SELECT id, origin, cpes FROM products WHERE slug = %s", (slug,)).fetchone()
@@ -296,7 +296,7 @@ def product_detail(slug: str):
     return p
 
 
-TEXT = r"^[^\x00-\x1f\x7f]*$"  # 制御文字は PostgreSQL が受け付けない
+TEXT = r"^[^\x00-\x1f\x7f]*$"  # PostgreSQL rejects control characters
 
 
 class LookupQuery(BaseModel):
@@ -390,7 +390,7 @@ def upload_application(file: UploadFile = File(), name: str = Form(min_length=1,
                        environment: str = Form("", max_length=100, pattern=TEXT), owner: str = Form("", max_length=200, pattern=TEXT),
                        internet_facing: Literal["", "true", "false"] = Form(""), asset: str = Form("", max_length=200),
                        who: str = Depends(actor)):
-    """部品を置き換える。1つでも誤りがあれば何も登録しない。OSV への問い合わせは worker が行う。"""
+    """Replace components. If any is invalid, register nothing. The worker queries OSV."""
     content = file.file.read(MAX_SBOM_BYTES + 1)
     if len(content) > MAX_SBOM_BYTES:
         raise HTTPException(413, msg("api.file_too_large"))
@@ -461,7 +461,7 @@ def assets():
     by_asset: dict = {}
     for item in items:
         known, scheme = item.pop("known_latest"), item.pop("version_scheme")
-        # 既知の最新版よりメジャー版が大きい: 存在しない版 (別製品の版の取り違えなど) の可能性がある
+        # Major version above the latest known: may be a nonexistent version (e.g. mixed up with another product's)
         item["version_warning"] = known if beyond_known({"version_scheme": scheme}, item["version"], item["install_type"], known) else None
         by_asset.setdefault(item["asset_id"], []).append(item)
     return [a | {"installations": by_asset.get(a["id"], [])} for a in rows]
@@ -493,7 +493,7 @@ def add_installation(body: Registration, who: str = Depends(actor)):
 
 @app.post("/api/import", dependencies=auth)
 def import_csv(file: UploadFile = File(), who: str = Depends(actor)):
-    """全行が正しいときだけ登録する。CSV に無い資産は削除しない。"""
+    """Register only if all rows are valid. Assets absent from the CSV are not deleted."""
     content = file.file.read(MAX_CSV_BYTES + 1)
     if len(content) > MAX_CSV_BYTES:
         raise HTTPException(413, msg("api.csv_too_large"))
@@ -558,14 +558,14 @@ def decide(body: Decision, who: str = Depends(actor)):
                      status = EXCLUDED.status, priority = EXCLUDED.priority, had_fix = EXCLUDED.had_fix,
                      decided_by = EXCLUDED.decided_by, decided_at = now()
                    RETURNING finding_id""", (body.state, reason, until, who, body.finding_ids)).fetchall()
-        if body.state == "accepted":  # 一覧に戻ったときに、あらためて通知する
+        if body.state == "accepted":  # Notify again when it returns to the list
             conn.execute("UPDATE findings SET notified_priority = NULL WHERE id = ANY(%s)", ([r["finding_id"] for r in rows],))
         audit(conn, who, "finding.decide", body.model_dump(mode="json"))
     return {"updated": len(rows)}
 
 
 class Edit(BaseModel):
-    """編集では、空欄は「空にする」の意味 (登録の「空欄なら変更しない」とは異なる)。資産の属性は、その資産の全製品に効く。"""
+    """In edits, blank means "clear" (unlike registration, where blank means "unchanged"). Asset attributes apply to all its products."""
     asset: str = Field(min_length=1, max_length=200)
     environment: str = Field("", max_length=100)
     owner: str = Field("", max_length=200)
@@ -588,7 +588,7 @@ def edit_installation(installation_id: int, body: Edit, who: str = Depends(actor
             raise HTTPException(409, msg("api.asset_taken", name))
         conn.execute("""UPDATE assets SET name = %s, environment = %s, owner = %s, internet_facing = %s, os = %s WHERE id = %s""",
                      (name, body.environment.strip(), body.owner.strip(), body.internet_facing, body.os, row["asset_id"]))
-        # 手で直した版は、自動収集の結果ではなくなる (次の自動収集で上書きされることはある)
+        # A hand-fixed version is no longer from auto-collection (the next auto-collection may still overwrite it)
         conn.execute("""UPDATE installations SET version = %s, install_type = %s, collected = false, updated_at = now()
                         WHERE id = %s""", (body.version.strip(), body.install_type, installation_id))
         recompute_assets(conn, [name])

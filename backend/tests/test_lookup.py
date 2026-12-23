@@ -1,4 +1,4 @@
-"""任意の製品の検索。"""
+"""Lookup of any product."""
 
 from app import lookup
 
@@ -69,6 +69,6 @@ def test_library_products_are_frameworks_shipped_as_packages():
 
     assert lookup.is_library(p("nextjs", "framework", "pkg:npm/next", "pkg:github/vercel/next.js"))
     assert lookup.is_library(p("django", "framework", "pkg:pypi/django"))
-    assert not lookup.is_library(p("nodejs", "framework", "pkg:npm/node"))  # 実行環境
-    assert not lookup.is_library(p("openssl", "framework", "pkg:github/openssl/openssl"))  # パッケージとして配られていない
+    assert not lookup.is_library(p("nodejs", "framework", "pkg:npm/node"))  # Runtime
+    assert not lookup.is_library(p("openssl", "framework", "pkg:github/openssl/openssl"))  # Not distributed as a package
     assert not lookup.is_library(p("tomcat", "server-app", "pkg:maven/org.apache.tomcat/tomcat"))

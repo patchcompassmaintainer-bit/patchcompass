@@ -1,4 +1,4 @@
-"""表示言語と文言の一覧。"""
+"""Display language and message catalog."""
 
 import re
 
@@ -32,12 +32,12 @@ def test_mcp_texts_are_complete():
 
 def test_nested_messages_render_in_each_language():
     reason = msg("m.backport", msg("m.range", "<1.30.5"))
-    assert reason == '["m.backport",["m.range","<1.30.5"]]'  # DB には言語に依存しない形で保存する
+    assert reason == '["m.backport",["m.range","<1.30.5"]]'  # Stored in the DB in a language-neutral form
     assert render(reason, "en") == "Affected range <1.30.5. The OS package may already include a backported fix"
     assert render(reason, "ja") == "影響範囲 <1.30.5。OS 標準版は修正が移植済みの可能性あり"
     assert render({"items": [{"reason": reason, "n": 1}]}, "en") == {"items": [{"reason": render(reason, "en"), "n": 1}]}
     assert render(i18n.join([msg("applications"), "3"]), "ja") == "アプリ, 3"
-    assert render('["not a key"]', "en") == '["not a key"]'  # 利用者の入力などはそのまま
+    assert render('["not a key"]', "en") == '["not a key"]'  # User input etc. is kept as-is
 
 
 def test_current_language_is_the_default():
@@ -62,5 +62,6 @@ def test_legacy_japanese_text_is_shown_in_english():
     assert render(old, "en") == {"message": "RuntimeError: Could not fetch 3 of 10 CVEs"}
     assert render(msg("d.no_fix_note", "Red Hat", "修正を保留"), "en") == "Red Hat has not released a fix (Fix deferred)"
     assert render({"reason": "影響範囲 <1"}, "ja") == {"reason": "影響範囲 <1"}
-    assert render({"environment": "影響範囲外"}, "en") == {"environment": "影響範囲外"}  # 判定理由などの項目だけを読み替える
+    # Only fields such as verdict reasons are translated
+    assert render({"environment": "影響範囲外"}, "en") == {"environment": "影響範囲外"}
     assert render({"reason": "未知の文言"}, "en") == {"reason": "未知の文言"}

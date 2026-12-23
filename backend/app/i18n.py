@@ -1,8 +1,8 @@
-"""表示言語 (en が既定、ja) と文言の一覧。
+"""Display languages (en by default, ja) and the message catalog.
 
-判定理由などの文言は、言語に依存しない ["key", 引数...] の JSON 文字列 (msg()) として作り、DB にもその形で保存する。
-API の応答・MCP・Slack に出す直前に、要求された言語で render() する。
-移行前に保存された日本語の文言は、英語で表示するときに文言の一覧から読み替える (legacy)。
+Messages such as verdict reasons are built as language-neutral ["key", args...] JSON strings (msg()) and stored in the DB in that form.
+They are render()ed in the requested language just before going out in API responses, MCP, or Slack.
+Japanese messages stored before the migration are mapped via the catalog when shown in English (legacy).
 """
 
 import json
@@ -14,20 +14,20 @@ LANGS = ("en", "ja")
 
 
 def normalize(value: str | None) -> str:
-    """Accept-Language や APP_LANGUAGE の値。先頭の言語が ja なら ja、それ以外や空なら en。"""
+    """Value of Accept-Language or APP_LANGUAGE. ja if the first language is ja; en otherwise or if empty."""
     first = (value or "").split(",")[0].split(";")[0].strip().lower()
     return "ja" if first.split("-")[0] == "ja" else "en"
 
 
-DEFAULT = normalize(os.getenv("APP_LANGUAGE"))  # worker (Slack) と MCP サーバーの言語
-current: ContextVar[str] = ContextVar("lang", default=DEFAULT)  # API では要求ごとに設定する
+DEFAULT = normalize(os.getenv("APP_LANGUAGE"))  # Language of the worker (Slack) and the MCP server
+current: ContextVar[str] = ContextVar("lang", default=DEFAULT)  # Set per request in the API
 
-# key: (en, ja)。引数は {0}, {1} ...
+# key: (en, ja). Args are {0}, {1} ...
 M: dict[str, tuple[str, str]] = {
-    "_join": ("", ""),  # 特別扱い: 第1引数で残りをつなぐ
+    "_join": ("", ""),  # Special case: join the rest with the first argument
     "error": ("{0}: {1}", "{0}: {1}"),
     "applications": ("applications", "アプリ"),
-    # ---- 照合 (matching.py) ----
+    # ---- Matching (matching.py) ----
     "m.other_scheme": ("The affected range uses a different versioning scheme", "影響範囲のバージョン体系が異なります"),
     "m.non_linux": ("Not applicable to Linux", "Linux は対象外"),
     "m.other_product": ("Vulnerability in another product", "他製品の脆弱性"),
@@ -69,7 +69,7 @@ M: dict[str, tuple[str, str]] = {
                        "Windows など Linux 以外向けの情報のため、判定していません"),
     "m.unassessed": ("Published after this release line reached end of support; the vendor has not assessed it",
                      "この系列のサポート終了後に公開され、発行元は影響を評価していません"),
-    # ---- OS 標準版 (distro.py) ----
+    # ---- OS packages (distro.py) ----
     "d.not_package": ("Not confirmed as a standard {0} package", "{0} の標準パッケージとして確認できません"),
     "d.external": ("Package from an external repository, so {0} data does not apply",
                    "外部リポジトリ版のため、{0} の情報を当てはめられません"),
@@ -94,12 +94,12 @@ M: dict[str, tuple[str, str]] = {
     "note.wontfix": ("Will not fix", "修正予定なし"),
     "note.deferred": ("Fix deferred", "修正を保留"),
     "note.out_of_scope": ("Out of support scope", "サポート対象外"),
-    # ---- 見送りから戻った理由 (open_findings.reopened) ----
+    # ---- Reasons for reopening from accepted risk (open_findings.reopened) ----
     "reopen.expired": ("Risk acceptance expired", "見送りの期限切れ"),
     "reopen.affected": ("Now judged affected", "影響ありと判定"),
     "reopen.priority": ("Priority increased", "優先度が上昇"),
     "reopen.fix": ("Fix released", "修正版が公開"),
-    # ---- ライブラリ (packages.py / sbom.py / apps.py) ----
+    # ---- Libraries (packages.py / sbom.py / apps.py) ----
     "p.in_range": ("Within the affected range", "影響範囲に該当"),
     "p.listed": ("Listed as an affected version", "影響を受ける版の一覧に該当"),
     "p.osv_only": ("Reported by OSV (this version cannot be compared with the ranges)", "OSV が該当と判定 (この版は範囲と比べられません)"),
@@ -118,7 +118,7 @@ M: dict[str, tuple[str, str]] = {
     "sbom.control": ("{0} contains control characters", "{0} に制御文字が含まれています"),
     "sbom.encoding": ("Use UTF-8 encoding", "文字コードは UTF-8 にしてください"),
     "apps.unknown_asset": ("Unknown asset: {0}", "未登録の資産です: {0}"),
-    # ---- 入力 (CSV・自動収集・API) ----
+    # ---- Input (CSV, auto-collection, API) ----
     "csv.encoding": ("Use UTF-8 or Shift_JIS encoding", "文字コードは UTF-8 か Shift_JIS にしてください"),
     "csv.missing": ("Missing required columns: {0}", "必須の列がありません: {0}"),
     "csv.facing": ("Line {0}: internet_facing must be true or false", "{0}行目: internet_facing は true か false にしてください"),
@@ -150,7 +150,7 @@ M: dict[str, tuple[str, str]] = {
     "api.until_range": ("Set a review date within one year from today", "見直す期限は、今日から1年以内で指定してください"),
     "api.not_found": ("Not found", "見つかりません"),
     "api.asset_taken": ("Another asset is already named {0}", "{0} という名前の資産がすでにあります"),
-    # ---- 製品の検索 (lookup.py) ----
+    # ---- Product lookup (lookup.py) ----
     "lookup.not_listed": ("This product is not in the list. Please reload the page", "一覧にない製品です。画面を読み直してください"),
     "lookup.alnum": ("Enter the product name using letters and digits", "製品名は英数字で入力してください"),
     "lookup.busy": ("Too many searches are pending. Please try again later",
@@ -159,7 +159,7 @@ M: dict[str, tuple[str, str]] = {
     "lookup.expired": ("The candidates have expired. Please search again", "候補の有効期限が切れました。もう一度検索してください"),
     "lookup.cpe_failed": ("Could not fetch the NVD product dictionary ({0})", "NVD の製品一覧を取得できませんでした ({0})"),
     "lookup.fetch_failed": ("Could not fetch the data ({0})", "情報を取得できませんでした ({0})"),
-    # ---- 情報源 (sources/*, worker) ----
+    # ---- Sources (sources/*, worker) ----
     "src.failed_products": ("Failed: {0} (other products were updated)", "取得失敗: {0} (他の製品は更新済み)"),
     "src.failed": ("Failed: {0} (the rest were updated)", "取得失敗: {0} (他は更新済み)"),
     "src.products": ("{0} products", "{0} 製品"),
@@ -185,7 +185,7 @@ M: dict[str, tuple[str, str]] = {
 
 
 def msg(key: str, *args) -> str:
-    """言語に依存しない文言。引数に msg() の結果を渡すと入れ子にする。"""
+    """Language-neutral message. Passing msg() results as args nests them."""
     if key not in M:
         raise KeyError(key)
     return json.dumps([key, *(_decode(a) or (a if isinstance(a, int | float) else str(a)) for a in args)],
@@ -197,7 +197,7 @@ def join(items, sep: str = ", ") -> str:
 
 
 def error(e: BaseException) -> str:
-    """例外を「型: 内容」の文言にする。接続文字列などの機微情報が画面に出ないよう、URL のクエリは落とす。"""
+    """Turn an exception into a "type: detail" message. Drop URL queries so secrets like connection strings don't reach the UI."""
     text = str(e)
     return msg("error", type(e).__name__, text if _decode(text) else re.sub(r"\?\S*", "", text)[:500])
 
@@ -231,12 +231,12 @@ def t(key: str, *args, lang: str | None = None) -> str:
     return render(msg(key, *args), lang)
 
 
-# 移行前に日本語で保存された文言を持ちうる項目
+# Fields that may hold messages stored in Japanese before the migration
 LEGACY_FIELDS = {"reason", "reopened", "error", "lookup_error", "message", "upgrade_note", "note", "detail"}
 
 
 def render(value, lang: str | None = None, field: str | None = None):
-    """dict / list / str をたどり、msg() の文言を lang (既定は current) で表示する文字列にする。"""
+    """Walk dict / list / str and render msg() messages as display strings in lang (default: current)."""
     lang = lang or current.get()
     if isinstance(value, str):
         if data := _decode(value):
@@ -258,8 +258,8 @@ _LEGACY = sorted(
 
 
 def legacy(text: str) -> list | None:
-    """日本語の文言を [key, 引数...] に戻す。一覧に無ければ None。"""
-    m = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_.]*): (.+)", text, re.S)  # worker が記録した「例外の型: 内容」
+    """Turn a Japanese message back into [key, args...]. None if not in the catalog."""
+    m = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_.]*): (.+)", text, re.S)  # "exception type: detail" recorded by the worker
     if m and (inner := legacy(m[2])):
         return ["error", m[1], inner]
     for pattern, key in _LEGACY:

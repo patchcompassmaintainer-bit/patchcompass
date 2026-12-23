@@ -1,7 +1,7 @@
-"""定期処理。
+"""Scheduled jobs.
 
-python -m app.worker         常駐 (Docker Compose 向け)
-python -m app.worker --once  期限の来た処理だけ実行して終了 (cron / Cloud Run Jobs 向け)
+python -m app.worker         run continuously (for Docker Compose)
+python -m app.worker --once  run only due jobs, then exit (for cron / Cloud Run Jobs)
 """
 
 import logging
@@ -22,15 +22,15 @@ WORKER_LOCK = 72002
 LOOKUP_LOCK = 72004
 RETRY_AFTER = timedelta(minutes=10)
 
-# 先に KEV / EPSS を入れ、NVD 取り込み時に正しい優先度を付ける
+# Load KEV / EPSS first so NVD ingest assigns correct priority
 SOURCES = {
     "kev": (feeds.sync_kev, timedelta(hours=1)),
     "epss": (feeds.sync_epss, timedelta(hours=24)),
     "eol": (feeds.sync_eol, timedelta(hours=24)),
     "jvn": (feeds.sync_jvn, timedelta(hours=1)),
     "nvd": (nvd.sync, timedelta(hours=2)),
-    "distro": (distro.sync, timedelta(hours=2)),  # NVD で見つかった CVE を調べるため最後に置く
-    "osv": (osv.sync, timedelta(hours=2)),  # アプリのライブラリ。NVD とは独立
+    "distro": (distro.sync, timedelta(hours=2)),  # Last, to look up CVEs found in NVD
+    "osv": (osv.sync, timedelta(hours=2)),  # App libraries; independent of NVD
 }
 
 
@@ -44,7 +44,7 @@ def _is_due(conn, name: str, interval: timedelta) -> bool:
         return last["age"] > RETRY_AFTER
     return last["age"] > interval or (name == "nvd" and _has_unsynced(conn)) \
         or (name == "distro" and _has_new_distro_install(conn)) or (name == "osv" and osv.has_new(conn)) \
-        or (name == "eol" and not conn.execute("SELECT 1 FROM eol_products LIMIT 1").fetchone())  # 一覧を初めて作る
+        or (name == "eol" and not conn.execute("SELECT 1 FROM eol_products LIMIT 1").fetchone())  # Build the list the first time
 
 
 def _has_unsynced(conn) -> bool:
@@ -52,7 +52,7 @@ def _has_unsynced(conn) -> bool:
 
 
 def _has_new_distro_install(conn) -> bool:
-    """前回の取得より後に、資産の登録か NVD の取り込みがあったか。"""
+    """Whether assets were registered or NVD ingested since the last fetch."""
     return conn.execute(
         """SELECT EXISTS (
              SELECT 1 FROM installations i JOIN assets a ON a.id = i.asset_id JOIN products p ON p.id = i.product_id
@@ -78,7 +78,7 @@ def run_source(name: str) -> None:
 
 def tick() -> None:
     forced = []
-    with pool.connection() as lock_conn:  # 多重起動しても同時に走るのは1つだけ
+    with pool.connection() as lock_conn:  # Only one runs at a time even if started twice
         if not lock_conn.execute("SELECT pg_try_advisory_lock(%s) AS ok", (WORKER_LOCK,)).fetchone()["ok"]:
             return
         lock_conn.commit()
@@ -97,17 +97,17 @@ def tick() -> None:
                     run_source(name)
             try:
                 notify_new_findings()
-            except Exception as e:  # URL は秘密情報なので例外本文は記録しない
+            except Exception as e:  # URL is secret, so don't log the exception text
                 log.error("slack notification failed: %s", type(e).__name__)
         finally:
-            if forced:  # 途中で失敗しても完了として記録し、画面が「更新中」のまま止まらないようにする
+            if forced:  # Record as done even on failure so the UI isn't stuck on "Updating"
                 with pool.connection() as conn:
                     conn.execute("UPDATE sync_requests SET finished_at = now() WHERE id = ANY(%s)", ([r["id"] for r in forced],))
             lock_conn.execute("SELECT pg_advisory_unlock(%s)", (WORKER_LOCK,))
 
 
 def serve_lookups() -> None:
-    """画面からの検索を、時間のかかる定期取得と並行して処理する。"""
+    """Handles searches from the UI alongside the slow scheduled fetches."""
     while True:
         try:
             with pool.connection() as lock_conn:
@@ -127,7 +127,7 @@ _new_failed_at: float | None = None
 
 
 def _new_components() -> None:
-    """取り込んだばかりのライブラリを、定期取得を待たずに調べる。失敗したら10分待ち、その間は定期取得 (source_runs) に任せる。"""
+    """Checks newly imported libraries without waiting for the scheduled fetch. On failure, waits 10 min and leaves it to source_runs."""
     global _new_failed_at
     if _new_failed_at is not None and time.monotonic() - _new_failed_at < RETRY_AFTER.total_seconds():
         return
@@ -147,8 +147,8 @@ def main() -> None:
     startup()
     try:
         with pool.connection() as conn:
-            recompute_all(conn)  # 照合ロジックや期限設定の変更を、更新直後に反映する
-    except Exception:  # 起動を繰り返して、取得と通知まで止まるのを防ぐ
+            recompute_all(conn)  # Apply matching-logic or due-date changes right after an update
+    except Exception:  # Keep restarting so fetching and alerts don't stop
         log.exception("recompute at startup failed")
     if "--once" in sys.argv:
         lookup.run_pending()

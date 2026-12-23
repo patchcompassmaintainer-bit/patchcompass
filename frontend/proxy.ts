@@ -16,5 +16,5 @@ export async function proxy(req: NextRequest) {
   return NextResponse.next();
 }
 
-// /ingest (サーバーからの自動収集) は、資産ごとのトークンを API が確認する
+// For /ingest (automated collection from servers), the API verifies the per-asset token
 export const config = { matcher: ["/((?!_next/static|healthz$|ingest$).*)"] };

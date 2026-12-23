@@ -1,4 +1,4 @@
-"""環境変数による設定。特定のクラウドや組織に依存する値はここに書かない。"""
+"""Settings from environment variables. Don't put cloud- or organization-specific values here."""
 
 import os
 from dataclasses import dataclass, field
