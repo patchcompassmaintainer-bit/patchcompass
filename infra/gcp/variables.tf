@@ -42,8 +42,20 @@ variable "rate_limit_per_minute" {
   default     = 120
 }
 
+variable "mcp" {
+  description = "Also run the read-only MCP server over HTTP, so that Claude and other assistants can query PatchCompass. Its URL is reachable from the internet: requests need a token (terraform output -raw mcp_token), except with public_demo, where it is open and rate limited"
+  type        = bool
+  default     = false
+}
+
+variable "mcp_rate_limit_per_minute" {
+  description = "mcp: requests one address may make per minute before it gets 429. An address may make 10 times as many per hour, and all addresses together 4 times as many per minute (counted per instance). 0 turns the limit off, which public_demo does not allow"
+  type        = number
+  default     = 30
+}
+
 variable "max_instances" {
-  description = "Most instances of web and of api. This is also the ceiling on what Cloud Run can cost; 1 makes the rate limit exact"
+  description = "Most instances of web, of api and of mcp. This is also the ceiling on what Cloud Run can cost; 1 makes the rate limits exact"
   type        = number
   default     = 2
 }

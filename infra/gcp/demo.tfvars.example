@@ -1,7 +1,8 @@
 # A public demo: open to the internet, with a view-only account anyone can use. See "Public demo" in the README.
 project_id    = "your-project"
-image_tag     = "0.1.2"
+image_tag     = "0.1.3"
 public_demo   = true
+mcp           = true          # Also open the read-only MCP server (rate limited)
 db_tier       = "db-f1-micro" # The smallest Cloud SQL instance
 max_instances = 1             # Caps the cost, and makes the rate limit exact
 language      = "en"

@@ -1,9 +1,10 @@
-"""MCP server for AI assistants such as Claude (stdio, read-only).
+"""MCP server for AI assistants such as Claude (read-only).
 
-Launched from scripts/mcp.sh.
+Over stdio it is launched from scripts/mcp.sh; with --http it listens for remote assistants (see mcp_http.py).
 """
 
 import os
+import sys
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
@@ -315,4 +316,9 @@ def run() -> None:
 
 
 if __name__ == "__main__":
-    run()
+    if "--http" in sys.argv[1:]:
+        from .mcp_http import serve
+
+        serve()
+    else:
+        run()

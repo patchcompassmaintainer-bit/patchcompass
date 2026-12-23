@@ -4,7 +4,7 @@
 
 **「どの版に上げれば、どの脆弱性が消え、何が残るか」を、根拠つきで答える**セルフホスト型のダッシュボードです。対象は、Linux サーバーのミドルウェア (nginx、PostgreSQL、Tomcat など) です。
 
-**[公開デモを試す](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: ログイン画面に表示される閲覧専用アカウントで入れます。サンプルデータで動いており、予告なくリセットや停止をすることがあります。
+**[公開デモを試す](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: ログイン画面に表示される閲覧専用アカウントで入れます。サンプルデータで動いており、予告なくリセットや停止をすることがあります。同じデータを Claude から調べるには、デモの MCP サーバー (読み取り専用) を追加します: `claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp`
 
 > [!NOTE]
 > 開発の初期段階です。
@@ -150,7 +150,7 @@ CVE のページで、資産ごとに「対応中」または「見送り」を�
 - 監査ログを見る画面はまだありません。次のコマンドで読めます: `docker compose exec db psql -U patchcompass -c "SELECT at, actor, action, detail FROM audit_logs ORDER BY id DESC LIMIT 50"`。監査ログは自動では削除されません。
 - ID の再利用には注意が必要です。監査ログと判断の記録は ID を文字列で持つため、以前のメンバーと同じ ID を新しいメンバーに付けると、同じ名前で表示されます。
 - ログイン状態は、12時間操作がないか、最長7日で切れます。
-- サーバーからの自動送信 (`/ingest`) と MCP サーバーはメンバーを使いません。自動送信は資産ごとのトークンで、MCP サーバーはホストの Docker を操作できる権限で動きます。
+- サーバーからの自動送信 (`/ingest`) と MCP サーバーはメンバーを使いません。自動送信は資産ごとのトークンで、MCP サーバーはホストの Docker を操作できる権限で動き、HTTP で使う場合は共有のトークン1つで認証します。
 
 `AUTH_MODE=iap` (Google Cloud) では、Google アカウントでログインし、メールアドレスでメンバーを登録します。[infra/gcp](infra/gcp/README.ja.md) を参照してください。
 
@@ -168,6 +168,29 @@ claude mcp add --scope user patchcompass -- "$PWD/scripts/mcp.sh"
 - 参照専用で、資産の登録や削除はできません。DB にも読み取り専用で接続します。
 - 起動中のコンテナ内で標準入出力を使って動くため、ポートは開きません。この端末で Docker を操作できる人だけが使えます。
 - **質問に応じて、資産名・担当・バージョン・脆弱性が AI の提供元に送られます。** 社内の規程を確認してから使ってください。
+
+### 別の端末から使う (HTTP)
+
+ほかの端末の人にも同じツールを使ってもらうには、MCP サーバーを HTTP で動かします。`.env` に値を2つ加えてから、`mcp` サービスを起動します。このサービスは既定では起動しません。
+
+```sh
+echo "MCP_TOKEN=$(openssl rand -hex 32)" >> .env        # AI アシスタントが送るトークン
+echo "MCP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env  # 読み取りしかできない DB ロール用
+docker compose --profile mcp up -d
+```
+
+`127.0.0.1:8001` のパス `/mcp` で待ち受けます。画面と同じく TLS のリバースプロキシを前段に置き、利用者にアドレスとトークンを伝えます。
+
+```sh
+claude mcp add --transport http patchcompass https://patchcompass.example.com/mcp --header "Authorization: Bearer <MCP_TOKEN>"
+```
+
+- **トークンは共有の秘密1つで、メンバーとは別です。** トークンを持つ人は、画面でのロールに関係なく、ツールが返す内容 (資産、バージョン、脆弱性、判断) を読めます。誰が呼び出したかは記録されません。利用をやめさせるには、`MCP_TOKEN` を変えて上の `up` をもう一度実行します。32文字以上のトークンがないと、サーバーは起動しません。
+- DB には `patchcompass_mcp` というロールで接続します。`MCP_DB_PASSWORD` を設定すると、api が起動時に作ります。このロールは読み取りしかできず、メンバー・ログイン状態・監査ログは見えません。`MCP_DB_PASSWORD` がない場合は、アプリ本体のロールで、読み取り専用のトランザクションを使います。
+- `MCP_RATE_LIMIT_PER_MINUTE` で、アドレスごとの回数を制限できます (0 = 制限なし、既定)。1分あたりその回数、1時間あたりその10倍、全アドレス合計で1分あたりその4倍までで、超えた分には `429` を返します。画面の制限と同じく `TRUSTED_PROXY_HOPS` が必要です。AI アシスタントへの質問1つで、1〜15回のリクエストになります。
+- `MCP_ALLOWED_HOSTS` (例: `patchcompass.example.com`) を設定すると、それ以外のホスト名でのリクエストを拒否します。
+- リクエストは1つずつ独立しています。サービスを再起動しても、切れるセッションはありません。
+- 以後の `docker compose` コマンド (更新時の `up -d --build` や `down`) にも `--profile mcp` を付けます。付けないと、このサービスはそのまま残ります。
 
 ## 設定
 

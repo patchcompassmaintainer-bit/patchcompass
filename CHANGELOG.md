@@ -3,6 +3,15 @@
 Notable changes to PatchCompass. Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, a minor
 release may change behaviour. To upgrade, see [Backup and upgrade](README.md#backup-and-upgrade).
 
+## [0.1.3] - 2026-12-23
+
+### Added
+- The MCP server can be used from other machines over HTTP: `docker compose --profile mcp up -d`. Every request needs
+  `MCP_TOKEN`; the server connects as a database role that can only read (`MCP_DB_PASSWORD`), and
+  `MCP_RATE_LIMIT_PER_MINUTE` limits each address. On a public demo (`DEMO_ACCOUNT`) it may run without a token, and then
+  the limit is required.
+- Google Cloud example: `mcp = true` adds the MCP server as its own Cloud Run service.
+
 ## [0.1.2] - 2026-12-23
 
 ### Added

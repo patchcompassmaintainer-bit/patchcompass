@@ -4,7 +4,7 @@
 
 **Which version should we move to, which vulnerabilities will that remove, and what will be left?** PatchCompass is a self-hosted dashboard that answers this, with evidence, for the middleware on your Linux servers (nginx, PostgreSQL, Tomcat and others).
 
-**[Try the live demo](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: sign in with the view-only account shown on the sign-in page. It runs on sample data, and may be reset or taken down at any time.
+**[Try the live demo](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: sign in with the view-only account shown on the sign-in page. It runs on sample data, and may be reset or taken down at any time. To ask Claude about the same data, add the demo's read-only MCP server: `claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp`.
 
 > [!NOTE]
 > This project is at an early stage of development.
@@ -152,7 +152,7 @@ To add someone, an administrator opens **Members**, enters an ID, a display name
 - The audit log has no page yet. To read it: `docker compose exec db psql -U patchcompass -c "SELECT at, actor, action, detail FROM audit_logs ORDER BY id DESC LIMIT 50"`. It is never trimmed automatically.
 - IDs are not recycled safely: audit logs and decisions record the ID as text, so a new member given a former member's ID appears under the same name.
 - Sessions end after 12 hours without use, and after 7 days at most.
-- Automatic reports from servers (`/ingest`) and the MCP server do not use members: reports carry a token per asset, and the MCP server runs with your access to Docker on the host.
+- Automatic reports from servers (`/ingest`) and the MCP server do not use members: reports carry a token per asset, the MCP server runs with your access to Docker on the host, and over HTTP it takes one shared token.
 
 With `AUTH_MODE=iap` (Google Cloud), people sign in with their Google account and are added by email address; see [infra/gcp](infra/gcp/README.md).
 
@@ -170,6 +170,29 @@ You can then ask questions such as "What should I update first?" or "Which Postg
 - It runs inside the running container over standard input and output, so it opens no ports. Only people who can use Docker on this machine can use it.
 - Its wording (reasons for results and so on) follows `APP_LANGUAGE` in `.env`: `en` (default) or `ja`.
 - **Depending on the question, asset names, owners, versions and vulnerabilities are sent to the AI provider.** Check your organization's policies before using it.
+
+### From other machines (HTTP)
+
+To let people on other machines use the same tools, run the MCP server over HTTP. Add two values to `.env`, then start the `mcp` service, which is not started by default:
+
+```sh
+echo "MCP_TOKEN=$(openssl rand -hex 32)" >> .env        # what assistants must send
+echo "MCP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env  # for a database role that can only read
+docker compose --profile mcp up -d
+```
+
+It listens on `127.0.0.1:8001` at the path `/mcp`. Put your TLS reverse proxy in front of it, as for the web, and give people the address and the token:
+
+```sh
+claude mcp add --transport http patchcompass https://patchcompass.example.com/mcp --header "Authorization: Bearer <MCP_TOKEN>"
+```
+
+- **The token is one shared secret, not a member.** Anyone who has it can read what the tools return (assets, versions, vulnerabilities, decisions), whatever their role in the web UI, and calls are not recorded per person. To withdraw access, change `MCP_TOKEN` and run the `up` command again. The server does not start without a token of at least 32 characters.
+- It connects to the database as the role `patchcompass_mcp`, which the api creates when `MCP_DB_PASSWORD` is set. The role can only read, and cannot see members, sessions or the audit log. Without `MCP_DB_PASSWORD` it uses the application's own role with read-only transactions.
+- `MCP_RATE_LIMIT_PER_MINUTE` limits each client address (0 = no limit, the default): that many requests per minute, ten times as many per hour, and four times as many per minute from all addresses together; more are answered with `429`. It needs `TRUSTED_PROXY_HOPS`, like the web's limit. A question to an assistant makes 1 to 15 requests.
+- `MCP_ALLOWED_HOSTS` (for example `patchcompass.example.com`) refuses requests made under any other host name.
+- Each request stands alone: there are no sessions to lose when the service restarts.
+- Include `--profile mcp` in later `docker compose` commands (`up -d --build` when upgrading, `down`), or the service is left as it is.
 
 ## Configuration
 

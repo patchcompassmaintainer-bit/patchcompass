@@ -3,6 +3,7 @@
 #   api    : Cloud Run (only the web service account can call it)
 #   worker : Cloud Run Job + Cloud Scheduler
 #   db     : Cloud SQL for PostgreSQL
+#   mcp    : optional (var.mcp). Cloud Run, the read-only MCP server over HTTP for AI assistants
 
 terraform {
   required_version = ">= 1.9"
@@ -29,20 +30,33 @@ locals {
   name     = "patchcompass"
   registry = "${var.region}-docker.pkg.dev/${var.project_id}/${local.name}"
   web_url  = "https://${local.name}-web-${data.google_project.this.number}.${var.region}.run.app"
+  mcp_host = "${local.name}-mcp-${data.google_project.this.number}.${var.region}.run.app"
+  db_host  = "/${local.name}?host=/cloudsql/${google_sql_database_instance.db.connection_name}"
   iap_aud  = "/projects/${data.google_project.this.number}/locations/${var.region}/services/${local.name}-web"
   secrets = merge(
     {
-      database-url = "postgresql://${local.name}:${random_password.db.result}@/${local.name}?host=/cloudsql/${google_sql_database_instance.db.connection_name}"
+      database-url = "postgresql://${local.name}:${random_password.db.result}@${local.db_host}"
       api-token    = random_password.api.result
     },
+    # mcp: the api creates the role patchcompass_mcp with this password, and the mcp service connects as it
+    var.mcp ? {
+      mcp-db-password  = random_password.mcp_db.result
+      mcp-database-url = "postgresql://patchcompass_mcp:${random_password.mcp_db.result}@${local.db_host}"
+    } : {},
+    local.mcp_token ? { mcp-token = random_password.mcp_token.result } : {},
     var.public_demo ? { initial-admin-password = random_password.admin.result } : {},
     var.nvd_api_key == "" ? {} : { nvd-api-key = var.nvd_api_key },
     var.slack_webhook_url == "" ? {} : { slack-webhook-url = var.slack_webhook_url },
   )
-  secret_names = toset(concat(["database-url", "api-token"], var.public_demo ? ["initial-admin-password"] : [],
+  # A public demo's MCP server is open, like its dashboard; anywhere else every request needs a token
+  mcp_token   = var.mcp && !var.public_demo
+  mcp_secrets = concat(var.mcp ? ["mcp-database-url", "mcp-db-password"] : [], local.mcp_token ? ["mcp-token"] : [])
+  backend_secrets = toset(concat(["database-url", "api-token"], var.public_demo ? ["initial-admin-password"] : [],
+    var.mcp ? ["mcp-db-password"] : [],
     nonsensitive(var.nvd_api_key == "") ? [] : ["nvd-api-key"],
   nonsensitive(var.slack_webhook_url == "") ? [] : ["slack-webhook-url"]))
-  backend_env = { for s in local.secret_names : upper(replace(s, "-", "_")) => s }
+  secret_names = setunion(local.backend_secrets, local.mcp_secrets)
+  backend_env  = { for s in local.backend_secrets : upper(replace(s, "-", "_")) => s }
   # Who signs in, and how: Google accounts through IAP, or IDs and passwords when the dashboard is a public demo
   api_auth_env = (var.public_demo
     ? { AUTH_MODE = "local", INITIAL_ADMIN_ID = "admin", DEMO_ACCOUNT = "demo", DEMO_PASSWORD = var.demo_password }
@@ -79,6 +93,16 @@ resource "random_password" "db" {
 
 resource "random_password" "admin" {
   length  = 24
+  special = false
+}
+
+resource "random_password" "mcp_db" {
+  length  = 40
+  special = false
+}
+
+resource "random_password" "mcp_token" {
+  length  = 48
   special = false
 }
 
@@ -137,12 +161,12 @@ resource "google_secret_manager_secret_version" "s" {
 }
 
 resource "google_service_account" "sa" {
-  for_each   = toset(["web", "backend", "scheduler"])
+  for_each   = toset(concat(["web", "backend", "scheduler"], var.mcp ? ["mcp"] : []))
   account_id = "${local.name}-${each.key}"
 }
 
 resource "google_secret_manager_secret_iam_member" "backend" {
-  for_each  = local.secret_names
+  for_each  = local.backend_secrets
   secret_id = google_secret_manager_secret.s[each.key].id
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.sa["backend"].member
@@ -374,5 +398,101 @@ resource "google_cloud_run_v2_service_iam_member" "public" {
 output "admin_password" {
   description = "public_demo: password of the administrator 'admin' (terraform output -raw admin_password)"
   value       = var.public_demo ? random_password.admin.result : null
+  sensitive   = true
+}
+
+# ---- mcp (optional) ----
+# The read-only MCP server over HTTP. It has its own service account and its own database role, which can only read, and
+# cannot see members or sessions. Anyone can reach the URL: a token is what stands in front, or on a public demo the rate limit
+
+resource "google_secret_manager_secret_iam_member" "mcp" {
+  for_each  = toset(local.mcp_secrets)
+  secret_id = google_secret_manager_secret.s[each.key].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.sa["mcp"].member
+}
+
+resource "google_project_iam_member" "mcp_sql" {
+  count   = var.mcp ? 1 : 0
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = google_service_account.sa["mcp"].member
+}
+
+resource "google_cloud_run_v2_service" "mcp" {
+  count               = var.mcp ? 1 : 0
+  name                = "${local.name}-mcp"
+  location            = var.region
+  deletion_protection = false
+
+  template {
+    service_account                  = google_service_account.sa["mcp"].email
+    max_instance_request_concurrency = 10
+    scaling {
+      max_instance_count = var.max_instances
+    }
+    containers {
+      image   = "${local.registry}/backend:${var.image_tag}"
+      command = ["python", "-m", "app.mcp_server", "--http"]
+      dynamic "env" {
+        for_each = merge({
+          APP_LANGUAGE      = var.language
+          MCP_ALLOWED_HOSTS = local.mcp_host
+          # Cloud Run adds the client's address as the last entry of X-Forwarded-For
+          TRUSTED_PROXY_HOPS        = "1"
+          MCP_RATE_LIMIT_PER_MINUTE = tostring(var.mcp_rate_limit_per_minute)
+        }, var.public_demo ? { DEMO_ACCOUNT = "demo" } : {})
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+      dynamic "env" {
+        # DATABASE_URL carries the read-only role, not the application's. The others keep their names: MCP_DB_PASSWORD, MCP_TOKEN
+        for_each = merge({ for s in local.mcp_secrets : upper(replace(s, "-", "_")) => s if s != "mcp-database-url" },
+        { DATABASE_URL = "mcp-database-url" })
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.s[env.value].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+      volume_mounts {
+        name       = "cloudsql"
+        mount_path = "/cloudsql"
+      }
+    }
+    volumes {
+      name = "cloudsql"
+      cloud_sql_instance {
+        instances = [google_sql_database_instance.db.connection_name]
+      }
+    }
+  }
+  # After the api: its start creates the database role this service connects as
+  depends_on = [google_cloud_run_v2_service.api, google_secret_manager_secret_version.s,
+  google_secret_manager_secret_iam_member.mcp, google_project_iam_member.mcp_sql]
+}
+
+resource "google_cloud_run_v2_service_iam_member" "mcp_public" {
+  count    = var.mcp ? 1 : 0
+  name     = google_cloud_run_v2_service.mcp[0].name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+output "mcp_url" {
+  description = "mcp: the address to give to Claude and other assistants"
+  value       = var.mcp ? "https://${local.mcp_host}/mcp" : null
+}
+
+output "mcp_token" {
+  description = "mcp without public_demo: the token assistants must send (terraform output -raw mcp_token)"
+  value       = local.mcp_token ? random_password.mcp_token.result : null
   sensitive   = true
 }

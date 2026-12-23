@@ -50,6 +50,8 @@ services:
       # Public demo only: a shared viewer whose password is shown on the sign-in page (see the README)
       DEMO_ACCOUNT: ${DEMO_ACCOUNT:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      # When set, the api creates the read-only database role that the mcp service connects as
+      MCP_DB_PASSWORD: ${MCP_DB_PASSWORD:-}
     depends_on: {db: {condition: service_healthy}}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz', timeout=3)"]
@@ -61,6 +63,29 @@ services:
     <<: *backend
     command: ["python", "-m", "app.worker"]
     depends_on: {api: {condition: service_healthy}}
+
+  # The MCP server over HTTP, for assistants on other machines. Not started by default:
+  #   docker compose --profile mcp up -d   (set MCP_TOKEN in .env first; see "Use it from Claude" in the README)
+  mcp:
+    <<: *backend
+    profiles: [mcp]
+    command: ["python", "-m", "app.mcp_server", "--http"]
+    environment:
+      <<: *backend-env
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      MCP_DB_PASSWORD: ${MCP_DB_PASSWORD:-}
+      MCP_RATE_LIMIT_PER_MINUTE: ${MCP_RATE_LIMIT_PER_MINUTE:-0}
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-}
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+      DEMO_ACCOUNT: ${DEMO_ACCOUNT:-}
+    depends_on: {api: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Only this machine can connect by default. For other machines, put a TLS reverse proxy in front: the token must not travel in clear
+    ports: ["${MCP_BIND_ADDRESS:-127.0.0.1}:${MCP_PORT:-8001}:8001"]
 
   web:
     build: ./frontend

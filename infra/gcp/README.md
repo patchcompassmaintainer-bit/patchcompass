@@ -34,6 +34,19 @@ terraform apply
 - **The state contains the database password and other secrets in plain text.** For team use, configure a GCS backend with restricted access.
 - `nvd_api_key` and `slack_webhook_url` can be passed as environment variables, such as `TF_VAR_nvd_api_key`.
 
+## MCP server
+
+`mcp = true` adds a Cloud Run service with the [read-only MCP server](../../README.md#from-other-machines-http), so that Claude and other assistants can query PatchCompass:
+
+```sh
+claude mcp add --transport http patchcompass "$(terraform output -raw mcp_url)" --header "Authorization: Bearer $(terraform output -raw mcp_token)"
+```
+
+- **IAP is not in front of this service**: its address is reachable from the internet, and the token is what protects it. Anyone who has the token can read what the tools return. To change the token, run `terraform apply -replace=random_password.mcp_token`.
+- It runs under its own service account and connects as the database role `patchcompass_mcp`, which can only read and cannot see members, sessions or the audit log. It does not receive the application's database password.
+- Each address may make `mcp_rate_limit_per_minute` requests (30 by default), ten times as many per hour, and all addresses together four times as many per minute. The count is kept per instance.
+- Use the address in `mcp_url`. The service refuses requests made under its other Cloud Run address.
+
 ## Public demo
 
 `public_demo = true` opens the dashboard to the internet instead of putting IAP in front of it, to show PatchCompass with sample data. The project does not need to belong to an organization.
@@ -45,5 +58,6 @@ terraform output -raw admin_password      # the administrator signs in as "admin
 
 - Anyone can sign in as the view-only member `demo`; its password is printed on the sign-in page and cannot be changed in the app. Sign in as `admin` to load the sample data (**Assets** > import `examples/assets.csv`). Everything you register is visible to the world.
 - Each address may make `rate_limit_per_minute` requests (120 by default) and 10 sign-in attempts per minute; more are answered with `429`. The count is kept in the web instance, so keep `max_instances = 1`. Requests over the limit still reach Cloud Run and are billed as requests: `max_instances` is what caps the cost, and a [budget alert](https://cloud.google.com/billing/docs/how-to/budgets) tells you when it rises. To turn floods away before they reach Cloud Run, put a load balancer with Cloud Armor, or another provider's proxy, in front.
+- With `mcp = true` as well, the MCP server is open without a token, like the dashboard: `claude mcp add --transport http patchcompass-demo "$(terraform output -raw mcp_url)"`. It returns only what the `demo` member can see, and its rate limit cannot be turned off. It adds no fixed cost: the service runs only while it is being called.
 - The cost is mostly Cloud SQL, which is billed all the time: `db-f1-micro` is the smallest instance and has no SLA.
 - Right after the first `terraform apply`, signing in can fail for a minute or two until the permission that lets web call api takes effect. `/healthz` answers 404 on Cloud Run, which keeps that path for itself.

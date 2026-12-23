@@ -28,6 +28,16 @@ class Settings:
     # Public demo: a viewer anyone may sign in as. Its password is shown on the sign-in page, and cannot be changed in the app
     demo_account: str = os.getenv("DEMO_ACCOUNT", "").strip()
     demo_password: str = os.getenv("DEMO_PASSWORD", "")
+    # MCP over HTTP (python -m app.mcp_server --http). The token every request must carry; it may be empty only on a public demo
+    mcp_token: str = os.getenv("MCP_TOKEN", "").strip()
+    # Password of the read-only database role the HTTP server connects as. The api creates the role at startup when this is set
+    mcp_db_password: str = os.getenv("MCP_DB_PASSWORD", "")
+    # Requests one address may make per minute (0 = no limit). Ten times as many per hour, four times as many from everyone
+    mcp_rate_limit: int = _int("MCP_RATE_LIMIT_PER_MINUTE", 0)
+    # Host names clients may use, separated by commas (empty = any)
+    mcp_allowed_hosts: str = os.getenv("MCP_ALLOWED_HOSTS", "")
+    # Proxies in front that append the client's address to X-Forwarded-For. The same setting as the web's
+    trusted_proxy_hops: int = _int("TRUSTED_PROXY_HOPS", 0)
     sla_days: dict = field(
         default_factory=lambda: {
             "critical": _int("SLA_CRITICAL_DAYS", 3),
