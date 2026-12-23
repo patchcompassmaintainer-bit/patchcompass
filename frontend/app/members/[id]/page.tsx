@@ -4,6 +4,7 @@ import { type Member, get } from "@/lib/api";
 import { baseUrl } from "@/lib/http";
 import { getI18n } from "@/lib/lang";
 import { requireRole } from "@/lib/me";
+import { memberName } from "@/lib/members";
 import { DeleteMember, EditMember, ResetPassword } from "../forms";
 import { memberStatus } from "../status";
 
@@ -22,7 +23,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   const self = member.login === me.login;
   return (
     <>
-      <div className="row between"><h1>{m.editTitle(member.display_name || member.login)}</h1><Link href="/members">{m.back}</Link></div>
+      <div className="row between"><h1>{m.editTitle(memberName(member))}</h1><Link href="/members">{m.back}</Link></div>
       <dl className="panel facts">
         <dt>{me.mode === "iap" ? m.loginEmail : m.login}</dt><dd>{member.login}</dd>
         <dt>{m.status}</dt><dd>{memberStatus(member, m, dateTime)}</dd>

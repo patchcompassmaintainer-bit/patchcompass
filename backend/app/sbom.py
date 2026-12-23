@@ -8,10 +8,10 @@ import re
 from urllib.parse import quote, unquote
 
 from .i18n import msg
+from .validation import has_control
 
 MAX_COMPONENTS = 10_000
 LIMITS = {"name": 300, "version": 100}  # characters
-TEXT = re.compile(r"[^\x00-\x1f\x7f]*")
 # purl types and OSV ecosystem names
 ECOSYSTEMS = {"npm": "npm", "pypi": "PyPI", "maven": "Maven", "golang": "Go", "cargo": "crates.io", "gem": "RubyGems",
               "nuget": "NuGet", "composer": "Packagist", "hex": "Hex", "pub": "Pub"}
@@ -93,7 +93,7 @@ def finish(fmt: str, items: list[dict], skipped: int) -> tuple[str, list[dict], 
     errors = []
     for c in merged.values():
         for key, limit in LIMITS.items():
-            if not TEXT.fullmatch(c[key]):
+            if has_control(c[key]):
                 errors.append(msg("sbom.control", c["name"][:100]))
             elif len(c[key]) > limit:
                 errors.append(msg("sbom.long", c["name"][:100], key, limit))

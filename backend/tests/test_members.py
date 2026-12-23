@@ -56,7 +56,7 @@ def test_first_admin_is_created_from_the_environment(client):
         "login": "tester@example.com", "display_name": "tester@example.com", "role": "admin", "must_change": False, "mode": "iap"}
 
 
-def test_unregistered_and_disabled_people_are_refused(client):
+def test_unregistered_people_are_refused(client):
     r = client.get("/api/assets", headers=as_("stranger@example.com"))
     assert (r.status_code, r.headers["x-auth"]) == (403, "member")
     assert client.get("/api/assets", headers=TOKEN).status_code == 401
@@ -350,3 +350,9 @@ def test_passwords_are_hashed():
     assert members.check_password("correct horse battery", stored)
     assert not members.check_password("correct horse batter", stored)
     assert not members.check_password("x", None) and not members.check_password("x", "garbage")
+
+
+def test_advisory_lock_keys_are_distinct():
+    from app import db
+    keys = [value for name, value in vars(db).items() if name.endswith("_LOCK")]
+    assert len(keys) == 6 and len(set(keys)) == 6  # A shared key once made member changes wait for the worker

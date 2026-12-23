@@ -7,6 +7,7 @@ import re
 
 from . import apps, distro
 from .config import settings
+from .db import WRITE_LOCK
 from .i18n import join, msg
 from .matching import NON_LINUX, NOT_AFFECTED, UNKNOWN, Verdict, evaluate, prioritize, unassessed
 from .versions import compare, cycle_of, parse, target
@@ -20,7 +21,7 @@ CSV_COLUMNS = ["asset", "environment", "owner", "internet_facing", "product", "v
 
 def lock_writes(conn) -> None:
     """Serialize asset and finding writes. Prevents deadlocks from mismatched row-lock order and overwrites with stale asset data."""
-    conn.execute("SELECT pg_advisory_xact_lock(72003)")
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (WRITE_LOCK,))
 
 
 def recompute_all(conn) -> None:

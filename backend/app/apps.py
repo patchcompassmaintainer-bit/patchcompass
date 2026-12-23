@@ -1,13 +1,11 @@
 """App dependencies and their findings (app_findings). No external access (OSV queries are done by the worker)."""
 
 from .config import settings
+from .db import APP_LOCK
 from .i18n import msg
 from .matching import AFFECTED, prioritize
 from .packages import SEVERITY_FLOOR, judge, recommend
 from .sbom import with_version
-
-APP_LOCK = 72005
-LIMITS = {"name": 200, "environment": 100, "owner": 200}  # characters
 
 
 def lock(conn) -> None:

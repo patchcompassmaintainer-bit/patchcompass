@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { callApi } from "@/lib/api";
 import { SESSION_COOKIE, authMode } from "@/lib/auth";
 import { safeBack } from "@/lib/back";
+import { MAX_LOGIN, MAX_PASSWORD } from "@/lib/members";
 import { clientIp, crossSite, isHttps, seeOther } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +15,12 @@ export async function POST(req: NextRequest) {
   const text = (k: string, max: number) => String(form?.get(k) ?? "").slice(0, max);
   const next = safeBack(text("next", 500) || "/");
   const back = (reason: string) => seeOther(`/login?error=${reason}${next === "/" ? "" : `&next=${encodeURIComponent(next)}`}`);
-  if (text("password", 129).length > 128) return back("failed"); // Longer than any password can be
+  if (text("password", MAX_PASSWORD + 1).length > MAX_PASSWORD) return back("failed"); // Longer than any password can be
   const res = await callApi("/api/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      login: text("login", 200), password: text("password", 1000), ip: clientIp(req), user_agent: (req.headers.get("user-agent") ?? "").slice(0, 300),
+      login: text("login", MAX_LOGIN), password: text("password", MAX_PASSWORD), ip: clientIp(req), user_agent: (req.headers.get("user-agent") ?? "").slice(0, 300),
     }),
   }).catch(() => null);
   if (!res) return back("unavailable"); // The api is not running

@@ -58,10 +58,10 @@ git clone https://github.com/patchcompassmaintainer-bit/patchcompass.git
 cd patchcompass
 ./scripts/setup.sh            # creates .env with random passwords
 docker compose up -d --build
-grep BASIC_AUTH .env          # the first administrator
+grep INITIAL_ADMIN .env          # the first administrator
 ```
 
-Open <http://localhost:3000> and sign in with `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`. Go to Assets and import `examples/assets.csv` to try it out. The first fetch of vulnerability data takes about 15 seconds to a minute per product.
+Open <http://localhost:3000> and sign in with `INITIAL_ADMIN_ID` and `INITIAL_ADMIN_PASSWORD`. Go to Assets and import `examples/assets.csv` to try it out. The first fetch of vulnerability data takes about 15 seconds to a minute per product.
 
 In some environments, such as Colima on macOS, the configuration files can only be mounted if the repository is under your home directory.
 
@@ -128,7 +128,7 @@ On a CVE page, you can mark each asset as "In progress" or "Risk accepted". Acce
 
 ## Members and roles
 
-Each person signs in with their own ID and password. The first administrator comes from `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD` in `.env`, and is created only while there are no members; changing `.env` later does not change existing members. After the first sign-in, change that password on **Account**, so that the one written in `.env` no longer works.
+Each person signs in with their own ID and password. The first administrator comes from `INITIAL_ADMIN_ID` and `INITIAL_ADMIN_PASSWORD` in `.env`, and is created only while there are no members; changing `.env` later does not change existing members. After the first sign-in, change that password on **Account**, so that the one written in `.env` no longer works.
 
 | Role | Can do |
 |---|---|

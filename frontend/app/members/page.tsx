@@ -3,12 +3,12 @@ import { type Member, get } from "@/lib/api";
 import { baseUrl } from "@/lib/http";
 import { getI18n } from "@/lib/lang";
 import { requireRole } from "@/lib/me";
+import { ROLES, memberName } from "@/lib/members";
 import { AddMember } from "./forms";
 import { memberStatus } from "./status";
 
 export const dynamic = "force-dynamic";
 export const generateMetadata = async () => ({ title: (await getI18n()).t.members.title });
-const ROLES = ["viewer", "editor", "admin"] as const;
 
 export default async function Members() {
   const me = await requireRole("admin");
@@ -36,7 +36,7 @@ export default async function Members() {
                 <td>{memberStatus(u, m, dateTime)}</td>
                 <td className="nowrap">{u.last_login_at ? dateTime(u.last_login_at) : <span className="muted">{m.never}</span>}</td>
                 <td className="nowrap">{date(u.created_at)}</td>
-                <td><Link href={`/members/${u.id}`} aria-label={m.editLabel(u.display_name || u.login)}>{m.edit}</Link></td>
+                <td><Link href={`/members/${u.id}`} aria-label={m.editLabel(memberName(u))}>{m.edit}</Link></td>
               </tr>
             ))}
           </tbody>

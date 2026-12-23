@@ -1,12 +1,11 @@
 "use client";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { Issued, Member } from "@/lib/api";
+import { LOGIN_PATTERN, MAX_LOGIN, type Mode, ROLES, memberName } from "@/lib/members";
 import { useI18n } from "../i18n-client";
 import { Result } from "../result";
 import { type IssueState, addMember, deleteMember, editMember, resetMember } from "./actions";
 
-const ROLES = ["viewer", "editor", "admin"] as const;
-type Mode = "local" | "iap";
 
 /** Text for the admin to send to the new member, with a copy button */
 export function Invitation({ issued, mode, url }: { issued: Issued; mode: Mode; url: string }) {
@@ -17,7 +16,7 @@ export function Invitation({ issued, mode, url }: { issued: Issued; mode: Mode; 
   const box = useRef<HTMLTextAreaElement>(null);
   // The form above was just cleared and lost the focus: move to the invitation, which also makes screen readers announce it
   useEffect(() => title.current?.focus(), []);
-  const who = issued.member.display_name || issued.member.login;
+  const who = memberName(issued.member);
   const role = t.roles[issued.member.role];
   const text = issued.password
     ? m.guideLocal({ name: who, url, login: issued.member.login, password: issued.password, until: dateTime(issued.expires_at), role })
@@ -64,7 +63,7 @@ export function AddMember({ mode, url }: { mode: Mode; url: string }) {
         <Result state={state} />
         <div className="row">
           <label>{mode === "iap" ? m.loginEmail : m.login}
-            <input name="login" required maxLength={200} pattern="[A-Za-z0-9._@+\-]+" title={m.loginHint} type={mode === "iap" ? "email" : "text"}
+            <input name="login" required maxLength={MAX_LOGIN} pattern={LOGIN_PATTERN} title={m.loginHint} type={mode === "iap" ? "email" : "text"}
               autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={mode === "iap" ? "name@example.com" : "taro.yamada"}
               defaultValue={state.values?.login} />
           </label>
@@ -105,7 +104,7 @@ export function EditMember({ member, self }: { member: Member; self: boolean }) 
 export function ResetPassword({ member, url }: { member: Member; url: string }) {
   const { t } = useI18n();
   const m = t.members;
-  const name = member.display_name || member.login;
+  const name = memberName(member);
   const [state, action, pending] = useActionState(async (s: IssueState) => (window.confirm(m.resetConfirm(name)) ? resetMember(member.id, s) : s), {} as IssueState);
   return (
     <>
@@ -122,7 +121,7 @@ export function ResetPassword({ member, url }: { member: Member; url: string }) 
 export function DeleteMember({ member }: { member: Member }) {
   const { t } = useI18n();
   const m = t.members;
-  const name = member.display_name || member.login;
+  const name = memberName(member);
   const [state, action, pending] = useActionState(async (s: IssueState) => (window.confirm(m.deleteConfirm(name)) ? deleteMember(member.id, s) : s), {});
   return (
     <form action={action} className="panel">

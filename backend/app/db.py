@@ -2,6 +2,7 @@ import logging
 from pathlib import Path
 
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from .config import settings
@@ -10,7 +11,19 @@ log = logging.getLogger(__name__)
 pool = ConnectionPool(settings.database_url, min_size=1, max_size=5, open=False, kwargs={"row_factory": dict_row})
 
 MIGRATIONS = Path(__file__).parent.parent / "migrations"
-MIGRATION_LOCK = 72001
+# Advisory lock keys. All in this one place, so that two uses can never share a number by accident:
+# a session lock held by the worker for minutes would block a transaction lock with the same key
+MIGRATION_LOCK = 72001  # db.migrate
+WORKER_LOCK = 72002     # worker.tick, held for a whole run
+WRITE_LOCK = 72003      # service.lock_writes
+LOOKUP_LOCK = 72004     # worker.serve_lookups
+APP_LOCK = 72005        # apps
+MEMBER_LOCK = 72006     # members: changes to who is an administrator
+
+
+def audit(conn, actor: str, action: str, detail: dict) -> None:
+    """Record who did what. Written in the same transaction as the change it describes."""
+    conn.execute("INSERT INTO audit_logs (actor, action, detail) VALUES (%s, %s, %s)", (actor, action, Jsonb(detail)))
 
 
 def migrate() -> None:

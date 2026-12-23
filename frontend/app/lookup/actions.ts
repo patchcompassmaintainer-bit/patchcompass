@@ -33,7 +33,7 @@ export async function fromDirectory(name: string, _: State): Promise<State> {
 export async function select(_: State, form: FormData): Promise<State> {
   const cpes = form.getAll("cpes").map(String);
   if (cpes.length < 1 || cpes.length > 5) return { errors: [(await getI18n()).t.actions.chooseCandidates] };
-  const res = await post("/api/lookup/select", { cpes, q: text(form, "q") });
+  const res = await post("/api/lookup/select", { cpes });
   if (!res.ok) return { errors: await errorsOf(res) };
   redirect(resultPath((await res.json()).slug, text(form, "version")));
 }

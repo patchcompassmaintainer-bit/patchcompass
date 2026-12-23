@@ -11,15 +11,13 @@ import time
 from datetime import timedelta
 
 from . import lookup, members
-from .db import pool, startup
+from .db import LOOKUP_LOCK, WORKER_LOCK, pool, startup
 from .i18n import error
 from .notify import notify_new_findings
 from .service import recompute_all
 from .sources import distro, feeds, nvd, osv
 
 log = logging.getLogger("worker")
-WORKER_LOCK = 72002
-LOOKUP_LOCK = 72004
 RETRY_AFTER = timedelta(minutes=10)
 
 # Load KEV / EPSS first so NVD ingest assigns correct priority

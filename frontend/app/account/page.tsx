@@ -2,11 +2,11 @@ import { redirect } from "next/navigation";
 import { signInAgain } from "@/lib/api";
 import { getI18n } from "@/lib/lang";
 import { getMe } from "@/lib/me";
+import { MIN_PASSWORD } from "@/lib/members";
 import { PasswordForm } from "./forms";
 
 export const dynamic = "force-dynamic";
 export const generateMetadata = async () => ({ title: (await getI18n()).t.account.title });
-const MIN_PASSWORD = 12; // Same as the API (members.MIN_PASSWORD)
 
 export default async function Account() {
   const s = await getMe();

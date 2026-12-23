@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { authMode, authenticate, identity } from "./auth";
 import { safeBack } from "./back";
+import type { Role } from "./members";
 import { getI18n, getLang } from "./lang";
 
 const BASE = process.env.API_URL ?? "http://api:8000";
@@ -20,7 +21,7 @@ async function platformAuth(): Promise<Record<string, string>> {
   return { authorization: `Bearer ${await res.text()}` };
 }
 
-/** Request to the API without anyone signed in (the sign-in endpoint itself) */
+/** Every request to the API goes through here. `who` says which member is asking; without it, only sign-in and sign-out work */
 export async function callApi(path: string, init: RequestInit = {}, who: Record<string, string> = {}): Promise<Response> {
   return fetch(BASE + path, {
     ...init,
@@ -161,7 +162,7 @@ export type ApplicationDetail = Application & {
   upgrades: { ecosystem: string; name: string; version: string; direct: boolean | null; upgrade: string | null; upgrade_note: string; findings: number; priority: Priority }[];
 };
 export type Member = {
-  id: number; login: string; display_name: string; role: "viewer" | "editor" | "admin"; temporary_until: string | null; disabled_at: string | null;
+  id: number; login: string; display_name: string; role: Role; temporary_until: string | null; disabled_at: string | null;
   created_at: string; updated_at: string; last_login_at: string | null; created_by: string;
 };
 export type Issued = { member: Member; password: string | null; expires_at: string | null };

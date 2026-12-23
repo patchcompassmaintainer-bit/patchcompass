@@ -8,6 +8,9 @@ def _int(name: str, default: int) -> int:
     return int(os.getenv(name) or default)
 
 
+_AUTH_MODE = os.getenv("AUTH_MODE", "local")
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = os.getenv("DATABASE_URL", "postgresql://patchcompass:patchcompass@db:5432/patchcompass")
@@ -17,11 +20,11 @@ class Settings:
     slack_webhook_url: str = os.getenv("SLACK_WEBHOOK_URL", "")
     public_url: str = os.getenv("PUBLIC_URL", "http://localhost:3000").rstrip("/")
     catalog_dir: str = os.getenv("CATALOG_DIR", "catalog")
-    # How the web signs people in: local (members with an ID and password; "basic" is the old name) or iap
-    auth_mode: str = {"basic": "local"}.get(os.getenv("AUTH_MODE", "local"), os.getenv("AUTH_MODE", "local"))
-    # First administrator, created only while no member exists. local: BASIC_AUTH_USER / BASIC_AUTH_PASSWORD, iap: ADMIN_EMAIL
-    initial_admin: str = os.getenv("BASIC_AUTH_USER", "admin") if os.getenv("AUTH_MODE", "local") != "iap" else os.getenv("ADMIN_EMAIL", "")
-    initial_password: str = os.getenv("BASIC_AUTH_PASSWORD", "")
+    # How the web signs people in: local (members with an ID and password) or iap
+    auth_mode: str = _AUTH_MODE
+    # First administrator, created only while no member exists. local: INITIAL_ADMIN_ID / INITIAL_ADMIN_PASSWORD, iap: ADMIN_EMAIL
+    initial_admin: str = os.getenv("ADMIN_EMAIL", "") if _AUTH_MODE == "iap" else os.getenv("INITIAL_ADMIN_ID", "admin")
+    initial_password: str = os.getenv("INITIAL_ADMIN_PASSWORD", "")
     sla_days: dict = field(
         default_factory=lambda: {
             "critical": _int("SLA_CRITICAL_DAYS", 3),

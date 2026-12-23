@@ -3,6 +3,7 @@ import { authMode } from "@/lib/auth";
 import { safeBack } from "@/lib/back";
 import { getI18n } from "@/lib/lang";
 import { getMe } from "@/lib/me";
+import { MAX_LOGIN, MAX_PASSWORD } from "@/lib/members";
 
 export const dynamic = "force-dynamic";
 export const generateMetadata = async () => ({ title: (await getI18n()).t.auth.title });
@@ -26,8 +27,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
       {sp.expired && !sp.out && !error && <div role="status" className="notice warn">{m.sessionEnded}</div>}
       <form method="post" action="/auth/login" className="panel stack">
         <input type="hidden" name="next" value={next} />
-        <label>{m.login}<input name="login" required maxLength={200} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus /></label>
-        <label>{m.password}<input type="password" name="password" required maxLength={128} autoComplete="current-password" /></label>
+        <label>{m.login}<input name="login" required maxLength={MAX_LOGIN} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus /></label>
+        <label>{m.password}<input type="password" name="password" required maxLength={MAX_PASSWORD} autoComplete="current-password" /></label>
         <button className="primary">{m.submit}</button>
       </form>
       <p className="muted">{m.intro} {m.forgot}</p>

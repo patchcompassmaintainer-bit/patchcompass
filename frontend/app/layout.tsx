@@ -3,6 +3,7 @@ import Link from "next/link";
 import "./globals.css";
 import { getI18n } from "@/lib/lang";
 import { getMe } from "@/lib/me";
+import { memberName } from "@/lib/members";
 import { I18nProvider } from "./i18n-client";
 import { LangSwitch } from "./lang-switch";
 import { Nav } from "./nav";
@@ -23,7 +24,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
               <LangSwitch />
               {me && (
                 <>
-                  <Link href="/account" title={t.nav.account}><span className="visually-hidden">{t.nav.account}: </span>{me.display_name || me.login}<span className="muted"> · {t.roles[me.role]}</span></Link>
+                  <Link href="/account" title={t.nav.account}><span className="visually-hidden">{t.nav.account}: </span>{memberName(me)}<span className="muted"> · {t.roles[me.role]}</span></Link>
                   {me.mode === "local" && <form method="post" action="/auth/logout"><button className="link">{t.nav.signOut}</button></form>}
                 </>
               )}

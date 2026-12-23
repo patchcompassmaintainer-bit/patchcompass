@@ -157,6 +157,8 @@ M: dict[str, tuple[str, str]] = {
                                "初期パスワードの有効期限が切れています。管理者に再発行を依頼してください"),
     "auth.locked": ("Too many failed attempts. Try again in about 15 minutes",
                     "失敗が続いたため、一時的に受け付けを止めています。15分ほど待ってからもう一度試してください"),
+    "auth.changed_meanwhile": ("Your password was replaced while you were changing it. Sign in again with the new initial password",
+                               "変更中にパスワードが再発行されました。新しい初期パスワードでログインし直してください"),
     "auth.busy": ("Sign-in is busy. Try again in a moment", "ログインが混み合っています。少し待ってからもう一度試してください"),
     "member.self_password": ("Change your own password on the Account page", "自分のパスワードはアカウント画面で変更してください"),
     "auth.not_member": ("{0} is not registered as a member. Ask an administrator to add you",

@@ -56,10 +56,10 @@ git clone https://github.com/patchcompassmaintainer-bit/patchcompass.git
 cd patchcompass
 ./scripts/setup.sh            # 乱数のパスワードを入れた .env を作成
 docker compose up -d --build
-grep BASIC_AUTH .env          # 最初の管理者のログイン情報
+grep INITIAL_ADMIN .env          # 最初の管理者のログイン情報
 ```
 
-<http://localhost:3000> を開き、`BASIC_AUTH_USER` と `BASIC_AUTH_PASSWORD` でログインします。「資産」 (Assets) で `examples/assets.csv` を取り込むと試せます。脆弱性情報の初回取得は、製品1つにつき15秒から1分ほどかかります。
+<http://localhost:3000> を開き、`INITIAL_ADMIN_ID` と `INITIAL_ADMIN_PASSWORD` でログインします。「資産」 (Assets) で `examples/assets.csv` を取り込むと試せます。脆弱性情報の初回取得は、製品1つにつき15秒から1分ほどかかります。
 
 macOS の Colima など一部の環境では、ホームディレクトリ以下に置かないと設定ファイルをマウントできません。
 
@@ -126,7 +126,7 @@ CVE のページで、資産ごとに「対応中」または「見送り」を�
 
 ## メンバーとロール
 
-利用者はそれぞれ自分の ID とパスワードでログインします。最初の管理者は `.env` の `BASIC_AUTH_USER` と `BASIC_AUTH_PASSWORD` から作られます。作られるのはメンバーが1人もいないときだけで、あとで `.env` を変えても既存のメンバーは変わりません。最初のログインのあと、**アカウント** 画面でそのパスワードを変更してください。`.env` に書かれたパスワードが使えなくなります。
+利用者はそれぞれ自分の ID とパスワードでログインします。最初の管理者は `.env` の `INITIAL_ADMIN_ID` と `INITIAL_ADMIN_PASSWORD` から作られます。作られるのはメンバーが1人もいないときだけで、あとで `.env` を変えても既存のメンバーは変わりません。最初のログインのあと、**アカウント** 画面でそのパスワードを変更してください。`.env` に書かれたパスワードが使えなくなります。
 
 | ロール | できること |
 |---|---|

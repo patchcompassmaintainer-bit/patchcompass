@@ -10,11 +10,9 @@ test("rejects when not configured", async () => {
 });
 test("local: passes on only the session cookie", async () => {
   const h = new Headers({ cookie: "lang=ja; pc_session=abc%3D; other=1", "x-actor": "admin" });
-  for (const mode of ["local", "basic"]) {
-    const auth = await authenticate(h, env({ AUTH_MODE: mode }));
-    assert.deepEqual(auth, { mode: "local", session: "abc=" });
-    assert.deepEqual(identity(auth), { "x-session": "abc=" });
-  }
+  const auth = await authenticate(h, env({ AUTH_MODE: "local" }));
+  assert.deepEqual(auth, { mode: "local", session: "abc=" });
+  assert.deepEqual(identity(auth), { "x-session": "abc=" });
   const none = await authenticate(new Headers({ cookie: "pc_session=" }), env({ AUTH_MODE: "local" }));
   assert.deepEqual([none, identity(none)], [{ mode: "local", session: null }, {}]);
   assert.equal(cookie(new Headers({ cookie: "xpc_session=1" }), "pc_session"), null);

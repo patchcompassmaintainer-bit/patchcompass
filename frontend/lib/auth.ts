@@ -2,10 +2,12 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { type Lang, type Messages, MESSAGES } from "./i18n.ts";
 
 // The auth mode is chosen by the AUTH_MODE env var. If unset or unknown, nobody gets in.
-//   local : members sign in with an ID and password on /login (self-hosted default; "basic" is the old name)
+//   local : members sign in with an ID and password on /login (self-hosted default)
 //   iap   : signed headers from Google Cloud Identity-Aware Proxy
 // Who may do what is decided by the API (backend/app/members.py). This only finds out who is asking.
-export type Mode = "local" | "iap";
+import type { Mode } from "./members.ts";
+
+export type { Mode };
 export type AuthResult =
   | { mode: "local"; session: string }
   | { mode: "iap"; user: string }
@@ -18,7 +20,7 @@ const IAP_KEYS = createRemoteJWKSet(new URL("https://www.gstatic.com/iap/verify/
 type Text = Messages["errors"];
 
 export function authMode(env = process.env): Mode | null {
-  if (env.AUTH_MODE === "local" || env.AUTH_MODE === "basic") return "local";
+  if (env.AUTH_MODE === "local") return "local";
   return env.AUTH_MODE === "iap" ? "iap" : null;
 }
 

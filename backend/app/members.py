@@ -15,37 +15,36 @@ import sys
 import threading
 from datetime import UTC, datetime, timedelta
 from functools import cache
-from typing import Literal
+from typing import Literal, get_args
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from psycopg.errors import UniqueViolation
-from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .config import settings
-from .db import pool
+from .db import MEMBER_LOCK, audit, pool
 from .i18n import msg, t
+from .validation import NO_CONTROL, strip_control
 
 log = logging.getLogger(__name__)
 
-ROLES = ("viewer", "editor", "admin")
-Role = Literal["viewer", "editor", "admin"]
-RANK = {r: i for i, r in enumerate(ROLES)}
+Role = Literal["viewer", "editor", "admin"]  # In rising order
+RANK = {role: i for i, role in enumerate(get_args(Role))}
 MIN_PASSWORD, MAX_PASSWORD = 12, 128
 SESSION_IDLE = timedelta(hours=12)
 SESSION_MAX = timedelta(days=7)
+SEEN_EVERY = timedelta(minutes=1)        # How often a session's last use is written
+IAP_SEEN_EVERY = timedelta(minutes=10)   # The same for IAP, where there are no sessions
 TEMPORARY = timedelta(days=7)  # How long an initial password issued by an admin works
 LOCK_WINDOW = timedelta(minutes=15)
 # Failures within LOCK_WINDOW that stop further tries: for one ID from one address, for one ID from anywhere, and for one address.
-# The lock is per ID and address so that someone else's failures do not easily keep a member out (see _failures)
+# The lock is per ID and address so that someone else's failures do not easily keep a member out (see _locked)
 LOCK_PAIR, LOCK_LOGIN, LOCK_IP = 10, 50, 50
 LOGIN = re.compile(r"[A-Za-z0-9._@+-]{1,200}")
 # No 0/O, 1/l/I: initial passwords are read out or copied by hand
 ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-TEXT = r"^[^\x00-\x1f\x7f]*$"  # PostgreSQL rejects control characters
 SCRYPT = {"n": 2**15, "r": 8, "p": 1}
-MEMBER_LOCK = 72006  # Advisory lock for changes to who is an administrator. Other keys: db.py, worker.py, service.py, apps.py
 _hashing = threading.BoundedSemaphore(4)  # Each scrypt run uses about 32 MB; never run while holding a DB connection
 COLUMNS = "id, login, display_name, role, temporary_until, disabled_at, created_at, updated_at, last_login_at, created_by"
 
@@ -54,8 +53,9 @@ def auth_mode() -> str:
     return settings.auth_mode
 
 
-def audit(conn, who: str, action: str, detail: dict) -> None:
-    conn.execute("INSERT INTO audit_logs (actor, action, detail) VALUES (%s, %s, %s)", (who, action, Jsonb(detail)))
+def is_local() -> bool:
+    """Members sign in here with an ID and password. Otherwise IAP has signed them in, and there are no passwords or sessions."""
+    return auth_mode() != "iap"
 
 
 # ---- Passwords and tokens ----
@@ -121,38 +121,44 @@ def _deny(status: int, detail: str, reason: str) -> HTTPException:
     return HTTPException(status, detail, headers={"x-auth": reason})
 
 
+def _iap_user(conn, login: str) -> dict:
+    user = conn.execute(f"SELECT {COLUMNS} FROM users WHERE lower(login) = lower(%s) AND disabled_at IS NULL", (login,)).fetchone()
+    if not user:
+        raise _deny(403, msg("auth.not_member", login), "member")
+    if user["last_login_at"] is None or user["last_login_at"] < datetime.now(UTC) - IAP_SEEN_EVERY:
+        conn.execute("UPDATE users SET last_login_at = now() WHERE id = %s AND (last_login_at IS NULL OR last_login_at < now() - %s)",
+                     (user["id"], IAP_SEEN_EVERY))
+    return user
+
+
+def _session_user(conn, token: str) -> dict:
+    token_hash = _token_hash(token)
+    user = conn.execute(f"""
+        SELECT {", ".join("u." + c for c in COLUMNS.split(", "))}, s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = %s AND s.expires_at > now() AND s.last_seen_at > now() - %s AND u.disabled_at IS NULL
+          AND (u.temporary_until IS NULL OR u.temporary_until > now())""",  # An initial password also stops working mid-session
+                        (token_hash, SESSION_IDLE)).fetchone()
+    if not user:
+        raise _deny(401, msg("auth.required"), "login")
+    if user.pop("last_seen_at") < datetime.now(UTC) - SEEN_EVERY:
+        # The condition is repeated in SQL: a page makes several requests at once, and one of them is enough
+        conn.execute("UPDATE sessions SET last_seen_at = now() WHERE token_hash = %s AND last_seen_at < now() - %s",
+                     (token_hash, SEEN_EVERY))
+    return user
+
+
 def current_user(x_session: str = Header(""), x_actor: str = Header("")) -> dict:
     """The member making the request. Initial passwords are allowed here (see signed_in)."""
-    iap = auth_mode() == "iap"
-    login = unquote(x_actor)[:200] if iap else ""
-    if not (login if iap else x_session):  # Before taking a connection: the sign-in page asks this for every visitor
+    identity = x_session if is_local() else unquote(x_actor)[:200]
+    if not identity:  # Before taking a connection: the sign-in page asks this for every visitor
         raise _deny(401, msg("auth.required"), "login")
     with pool.connection() as conn:
-        if iap:
-            user = conn.execute(f"SELECT {COLUMNS} FROM users WHERE lower(login) = lower(%s) AND disabled_at IS NULL",
-                                (login,)).fetchone()
-            if not user:
-                raise _deny(403, msg("auth.not_member", login), "member")
-            if user["last_login_at"] is None or user["last_login_at"] < datetime.now(UTC) - timedelta(minutes=10):
-                conn.execute("""UPDATE users SET last_login_at = now() WHERE id = %s
-                                AND (last_login_at IS NULL OR last_login_at < now() - interval '10 minutes')""", (user["id"],))
-            return user
-        user = conn.execute(f"""
-            SELECT {", ".join("u." + c for c in COLUMNS.split(", "))}, s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
-            WHERE s.token_hash = %s AND s.expires_at > now() AND s.last_seen_at > now() - %s AND u.disabled_at IS NULL
-              AND (u.temporary_until IS NULL OR u.temporary_until > now())""",  # An initial password also stops working mid-session
-                            (_token_hash(x_session), SESSION_IDLE)).fetchone()
-        if not user:
-            raise _deny(401, msg("auth.required"), "login")
-        if user.pop("last_seen_at") < datetime.now(UTC) - timedelta(minutes=1):
-            conn.execute("UPDATE sessions SET last_seen_at = now() WHERE token_hash = %s AND last_seen_at < now() - interval '1 minute'",
-                         (_token_hash(x_session),))  # Once a minute, not once for each of a page's parallel requests
-        return user
+        return _session_user(conn, identity) if is_local() else _iap_user(conn, identity)
 
 
 def must_change(user: dict) -> bool:
     """Still on an initial password. Passwords are not used with IAP, so a leftover flag from local mode is ignored there."""
-    return user["temporary_until"] is not None and auth_mode() != "iap"
+    return user["temporary_until"] is not None and is_local()
 
 
 def signed_in(user: dict = Depends(current_user)) -> dict:
@@ -162,27 +168,29 @@ def signed_in(user: dict = Depends(current_user)) -> dict:
     return user
 
 
-def _at_least(role: str):
-    def check(user: dict = Depends(signed_in)) -> str:
+def _require(role: Role):
+    def check(user: dict = Depends(signed_in)) -> dict:
         if RANK[user["role"]] < RANK[role]:
             raise HTTPException(403, msg("auth.forbidden"))
-        return user["login"]
+        return user
     return check
 
 
-editor = _at_least("editor")  # Returns the login, for the audit log
-admin = _at_least("admin")
+_editor_user, _admin_user = _require("editor"), _require("admin")
 
 
-def _admin_user(user: dict = Depends(signed_in)) -> dict:
-    if user["role"] != "admin":
-        raise HTTPException(403, msg("auth.forbidden"))
-    return user
+def editor(user: dict = Depends(_editor_user)) -> str:
+    """For routes that change data: the member's ID, for the audit log."""
+    return user["login"]
+
+
+def admin(user: dict = Depends(_admin_user)) -> str:
+    return user["login"]
 
 
 def bootstrap(login: str = settings.initial_admin, password: str = settings.initial_password) -> None:
     """Create the first administrator from the environment while no member exists."""
-    login, local = login.strip(), auth_mode() != "iap"
+    login, local = login.strip(), is_local()
     with pool.connection() as conn:
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             return
@@ -191,18 +199,18 @@ def bootstrap(login: str = settings.initial_admin, password: str = settings.init
             return
         if not login or (local and not password):
             log.warning("No members yet: set %s to create the first administrator",
-                        "BASIC_AUTH_USER and BASIC_AUTH_PASSWORD" if local else "ADMIN_EMAIL")
+                        "INITIAL_ADMIN_ID and INITIAL_ADMIN_PASSWORD" if local else "ADMIN_EMAIL")
             return
         # A member that could never sign in must not be created: the first administrator is only created once
         if not LOGIN.fullmatch(login) or (not local and "@" not in login):
-            log.error("No members yet, and %s cannot be used as an ID: %s", "BASIC_AUTH_USER" if local else "ADMIN_EMAIL",
+            log.error("No members yet, and %s cannot be used as an ID: %s", "INITIAL_ADMIN_ID" if local else "ADMIN_EMAIL",
                       "use 1 to 200 letters, digits or . _ @ + -" if local else "use the email address of a Google account")
             return
         if local and len(password) > MAX_PASSWORD:
-            log.error("No members yet, and BASIC_AUTH_PASSWORD is longer than %d characters: shorten it", MAX_PASSWORD)
+            log.error("No members yet, and INITIAL_ADMIN_PASSWORD is longer than %d characters: shorten it", MAX_PASSWORD)
             return
         if local and len(password) < MIN_PASSWORD:
-            log.warning("BASIC_AUTH_PASSWORD is shorter than %d characters: change the password after signing in", MIN_PASSWORD)
+            log.warning("INITIAL_ADMIN_PASSWORD is shorter than %d characters: change the password after signing in", MIN_PASSWORD)
         conn.execute("INSERT INTO users (login, display_name, role, password_hash, created_by) VALUES (%s, %s, 'admin', %s, 'setup')",
                      (login, login, hash_password(password) if local else None))
         audit(conn, "setup", "member.create", {"login": login, "role": "admin"})
@@ -222,7 +230,7 @@ class Credentials(BaseModel):
 
 
 def _local_only() -> None:
-    if auth_mode() == "iap":
+    if not is_local():
         raise HTTPException(400, msg("auth.local_only"))
 
 
@@ -263,15 +271,22 @@ def _locked(conn, key: str, ip: str = "") -> bool:
     return n["pair"] >= LOCK_PAIR or n["by_login"] >= LOCK_LOGIN or n["by_ip"] >= LOCK_IP
 
 
+def _refuse_if_locked(conn, key: str, ip: str = "", *, sign_in: bool = False) -> None:
+    """Called before and after hashing: attempts sent at the same moment all pass the first check."""
+    if _locked(conn, key, ip):
+        # The key, not the text as typed: people sometimes type a password into the ID field
+        log.warning("%s refused, too many failures: id #%s address %s", "sign-in" if sign_in else "password change", key[:12], ip or "-")
+        # Only the sign-in page reads x-auth; on other pages the web would take it for an instruction
+        raise _deny(429, msg("auth.locked"), "locked") if sign_in else HTTPException(429, msg("auth.locked"))
+
+
 @router.post("/api/auth/login")
 def login(body: Credentials):
     _local_only()
     name, ip = body.login.strip(), _address(body.ip)
     key = _key("sign-in:" + name)  # Prefixed, so that text typed here can never count against another kind of attempt
     with pool.connection() as conn:
-        if _locked(conn, key, ip):
-            log.warning("sign-in refused, too many failures: id #%s address %s", key[:12], ip or "-")  # Not the text as typed
-            raise _deny(429, msg("auth.locked"), "locked")
+        _refuse_if_locked(conn, key, ip, sign_in=True)
         user = conn.execute("""SELECT id, login, password_hash, temporary_until, disabled_at, temporary_until < now() AS expired
                                FROM users WHERE lower(login) = lower(%s)""", (name,)).fetchone() if LOGIN.fullmatch(name) else None
     # The connection is released while hashing, so slow sign-in attempts cannot use up the pool
@@ -279,20 +294,19 @@ def login(body: Credentials):
     expired = ok and bool(user["expired"])
     token = secrets.token_urlsafe(32)
     with pool.connection() as conn:
-        if _locked(conn, key, ip):  # Again: attempts sent at the same moment all passed the first check
-            log.warning("sign-in refused, too many failures: id #%s address %s", key[:12], ip or "-")
-            raise _deny(429, msg("auth.locked"), "locked")
+        _refuse_if_locked(conn, key, ip, sign_in=True)
         if ok and not expired:
             # Only if the password checked above is still the member's: it may have been changed or reset while hashing
             ok = conn.execute("""INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent)
                                  SELECT %s, id, now() + %s, %s, %s FROM users
                                  WHERE id = %s AND password_hash = %s AND disabled_at IS NULL""",
-                              (_token_hash(token), SESSION_MAX, ip, re.sub(r"[\x00-\x1f\x7f]", "", body.user_agent),
+                              (_token_hash(token), SESSION_MAX, ip, strip_control(body.user_agent),
                                user["id"], user["password_hash"])).rowcount == 1
-        conn.execute("INSERT INTO login_attempts (login, ip, ok) VALUES (%s, %s, %s)", (key, ip, ok and not expired))
+        signed = ok and not expired
+        conn.execute("INSERT INTO login_attempts (login, ip, ok) VALUES (%s, %s, %s)", (key, ip, signed))
         if user:  # An ID that is not a member's is not written to the audit log: anyone can send those, with any text
-            audit(conn, user["login"], "login.ok" if ok and not expired else "login.fail", {"ip": ip})
-        if ok and not expired:
+            audit(conn, user["login"], "login.ok" if signed else "login.fail", {"ip": ip})
+        if signed:
             conn.execute("UPDATE users SET last_login_at = now() WHERE id = %s", (user["id"],))
     if not ok:
         raise _deny(401, msg("auth.failed"), "failed")
@@ -325,17 +339,15 @@ def change_password(body: PasswordChange, user: dict = Depends(current_user), x_
     _local_only()
     key = _key("password:" + user["login"])  # Counted apart from sign-in, so guesses here cannot lock the member out of signing in
     with pool.connection() as conn:
-        if _locked(conn, key):
-            raise HTTPException(429, msg("auth.locked"))
+        _refuse_if_locked(conn, key)
         stored = conn.execute("SELECT password_hash FROM users WHERE id = %s", (user["id"],)).fetchone()["password_hash"]
     good = check_password(body.current, stored)
     with pool.connection() as conn:
-        if _locked(conn, key):  # Again: guesses sent at the same moment all passed the first check
-            raise HTTPException(429, msg("auth.locked"))
-    if not good:
-        with pool.connection() as conn:
+        _refuse_if_locked(conn, key)
+        if not good:
             conn.execute("INSERT INTO login_attempts (login, ok) VALUES (%s, false)", (key,))
             audit(conn, user["login"], "password.fail", {})
+    if not good:
         raise HTTPException(422, msg("auth.current_wrong"))
     check_new_password(body.new, user["login"], body.current)
     hashed = hash_password(body.new)
@@ -343,7 +355,7 @@ def change_password(body: PasswordChange, user: dict = Depends(current_user), x_
         # Not if an administrator issued a new initial password in the meantime
         if conn.execute("""UPDATE users SET password_hash = %s, temporary_until = NULL, updated_at = now()
                            WHERE id = %s AND password_hash = %s""", (hashed, user["id"], stored)).rowcount != 1:
-            raise HTTPException(409, msg("auth.current_wrong"))
+            raise HTTPException(409, msg("auth.changed_meanwhile"))
         # Other browsers signed in as this member must sign in again
         conn.execute("DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s", (user["id"], _token_hash(x_session)))
         conn.execute("DELETE FROM login_attempts WHERE lower(login) = %s", (key,))
@@ -355,12 +367,12 @@ def change_password(body: PasswordChange, user: dict = Depends(current_user), x_
 
 class NewMember(BaseModel):
     login: str = Field(max_length=200)
-    display_name: str = Field("", max_length=100, pattern=TEXT)
+    display_name: str = Field("", max_length=100, pattern=NO_CONTROL)
     role: Role = "viewer"
 
 
 class MemberEdit(BaseModel):
-    display_name: str = Field("", max_length=100, pattern=TEXT)
+    display_name: str = Field("", max_length=100, pattern=NO_CONTROL)
     role: Role
     disabled: bool = False
 
@@ -405,12 +417,12 @@ def add_member(body: NewMember, me: dict = Depends(_admin_user)):
     name = body.login.strip()
     if not LOGIN.fullmatch(name):
         raise HTTPException(422, msg("member.bad_login"))
-    if auth_mode() == "iap" and "@" not in name:
+    if not is_local() and "@" not in name:
         raise HTTPException(422, msg("member.email_required"))
     with pool.connection() as conn:
         if conn.execute("SELECT 1 FROM users WHERE lower(login) = lower(%s)", (name,)).fetchone():
             raise HTTPException(409, msg("member.taken", name))
-    initial = _new_initial() if auth_mode() != "iap" else None
+    initial = _new_initial() if is_local() else None
     with pool.connection() as conn:
         try:
             row = conn.execute("INSERT INTO users (login, display_name, role, created_by) VALUES (%s, %s, %s, %s) RETURNING id",
@@ -476,7 +488,7 @@ def delete_member(member_id: int, me: dict = Depends(_admin_user)):
 
 def reset_from_cli(name: str) -> str:
     """Issue a new initial password without signing in, e.g. when the only administrator is locked out or forgot theirs."""
-    if auth_mode() == "iap":
+    if not is_local():
         sys.exit(t("auth.local_only"))
     pool.open(wait=True, timeout=30)
     with pool.connection() as conn:

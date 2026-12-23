@@ -11,12 +11,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import apps, i18n, lookup, members, plan, sbom
 from .config import settings
-from .db import pool, startup
+from .db import audit, pool, startup
 from .distro import OS_KEYS
 from .i18n import msg
 from .ingest import IngestError, authorized, ingest
-from .members import audit
 from .service import UnknownProduct, beyond_known, lock_writes, parse_csv, recompute_assets, register
+from .validation import NO_CONTROL
 
 MAX_CSV_BYTES = 2_000_000
 MAX_SBOM_BYTES = 2_000_000  # Fits the web upload limit (3MB) and a typical upstream proxy limit
@@ -72,15 +72,13 @@ app.add_middleware(Language)
 @app.exception_handler(StarletteHTTPException)
 async def http_error(_, e: StarletteHTTPException) -> Response:
     return Response({"detail": e.detail}, status_code=e.status_code, headers=e.headers)
+
+
 token_only = [Depends(authorize)]
 # Every route needs the API token and a signed-in member; writes also check the role (members.editor / members.admin)
 auth = [Depends(authorize), Depends(members.signed_in)]
 app.include_router(members.router, dependencies=token_only)
 
-
-
-
-# Release cycle the installed version belongs to (longest match)
 MAX_ITEMS = 5000  # Max assets handled at once on a CVE page
 # Count all in one query. Counting per installation gets extremely slow as assets grow
 COUNT_JOIN = """
@@ -89,6 +87,7 @@ LEFT JOIN (
   FROM open_findings WHERE triage <> 'accepted' GROUP BY installation_id
 ) n ON n.installation_id = i.id
 """
+# Release cycle the installed version belongs to (longest match)
 CYCLE_JOIN = """
 LEFT JOIN LATERAL (
   SELECT CASE WHEN (SELECT version_scheme FROM products WHERE id = i.product_id) IN ('java', 'openjdk')  -- read 1.8.0_392 and jdk-17.0.9
@@ -298,11 +297,10 @@ def product_detail(slug: str):
     return p
 
 
-TEXT = r"^[^\x00-\x1f\x7f]*$"  # PostgreSQL rejects control characters
 
 
 class LookupQuery(BaseModel):
-    q: str = Field(min_length=1, max_length=100, pattern=TEXT)
+    q: str = Field(min_length=1, max_length=100, pattern=NO_CONTROL)
 
 
 class LookupChoice(BaseModel):
@@ -320,13 +318,13 @@ def lookup_start(body: LookupQuery, who: str = Depends(members.editor)):
 
 
 @app.get("/api/lookup", dependencies=auth)
-def lookup_result(q: str = Query(max_length=100, pattern=TEXT)):
+def lookup_result(q: str = Query(max_length=100, pattern=NO_CONTROL)):
     with pool.connection() as conn:
         return lookup.search_result(conn, q)
 
 
 @app.get("/api/lookup/directory", dependencies=auth)
-def lookup_directory(category: str = Query("", max_length=40, pattern=TEXT), q: str = Query("", max_length=100, pattern=TEXT)):
+def lookup_directory(category: str = Query("", max_length=40, pattern=NO_CONTROL), q: str = Query("", max_length=100, pattern=NO_CONTROL)):
     with pool.connection() as conn:
         return lookup.directory(conn, category, q)
 
@@ -366,7 +364,7 @@ def lookup_refresh(slug: str, _: str = Depends(members.editor)):
 
 
 @app.get("/api/lookup/{slug}", dependencies=auth)
-def lookup_detail(slug: str, version: str = Query("", max_length=64, pattern=TEXT)):
+def lookup_detail(slug: str, version: str = Query("", max_length=64, pattern=NO_CONTROL)):
     with pool.connection() as conn:
         if not (out := lookup.detail(conn, slug, version)):
             raise HTTPException(404, msg("api.product_not_found"))
@@ -388,8 +386,9 @@ def application_detail(app_id: int):
 
 
 @app.post("/api/applications", dependencies=auth)
-def upload_application(file: UploadFile = File(), name: str = Form(min_length=1, max_length=200, pattern=TEXT),
-                       environment: str = Form("", max_length=100, pattern=TEXT), owner: str = Form("", max_length=200, pattern=TEXT),
+def upload_application(file: UploadFile = File(), name: str = Form(min_length=1, max_length=200, pattern=NO_CONTROL),
+                       environment: str = Form("", max_length=100, pattern=NO_CONTROL),
+                       owner: str = Form("", max_length=200, pattern=NO_CONTROL),
                        internet_facing: Literal["", "true", "false"] = Form(""), asset: str = Form("", max_length=200),
                        who: str = Depends(members.editor)):
     """Replace components. If any is invalid, register nothing. The worker queries OSV."""
