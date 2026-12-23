@@ -1,0 +1,32 @@
+name: CI
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions: {contents: read}
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: docker compose -f docker-compose.test.yml run --rm --build test
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: ./scripts/setup.sh
+      - run: docker compose up -d --build --wait db api web
+      - name: Check authentication
+        run: |
+          . ./.env
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/)" = 401
+          curl -sf -u "$BASIC_AUTH_USER:$BASIC_AUTH_PASSWORD" localhost:3000/ > /dev/null
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: |
+          tf() { docker run --rm -v "$PWD/infra/gcp:/w" -w /w hashicorp/terraform:1.14 "$@"; }
+          tf fmt -check && tf init -backend=false && tf validate

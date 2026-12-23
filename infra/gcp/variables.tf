@@ -1,0 +1,46 @@
+variable "project_id" {
+  type = string
+}
+
+variable "region" {
+  type    = string
+  default = "asia-northeast1"
+}
+
+variable "allowed_members" {
+  description = "Members allowed to open the dashboard, e.g. group:security@example.com"
+  type        = list(string)
+}
+
+variable "image_tag" {
+  description = "Tag of the images to deploy (such as a commit SHA)"
+  type        = string
+}
+
+variable "db_tier" {
+  type    = string
+  default = "db-g1-small"
+}
+
+variable "timezone" {
+  type    = string
+  default = "Asia/Tokyo"
+}
+
+variable "language" {
+  description = "Slack 通知の言語 (en / ja)"
+  type        = string
+  default     = "en"
+}
+
+variable "nvd_api_key" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+
+variable "slack_webhook_url" {
+  type      = string
+  default   = ""
+  sensitive = true
+}

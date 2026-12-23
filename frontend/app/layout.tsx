@@ -1,0 +1,28 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import "./globals.css";
+import { getI18n } from "@/lib/lang";
+import { I18nProvider } from "./i18n-client";
+import { LangSwitch } from "./lang-switch";
+import { Nav } from "./nav";
+
+export const metadata: Metadata = { title: { default: "PatchCompass", template: "%s | PatchCompass" }, robots: "noindex" };
+
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const { lang, tz, t } = await getI18n();
+  return (
+    <html lang={lang}>
+      <body>
+        <I18nProvider lang={lang} tz={tz}>
+          <header>
+            <Link href="/" className="brand" aria-label={t.nav.brand}>PatchCompass</Link>
+            <Nav />
+            <LangSwitch />
+          </header>
+          <main>{children}</main>
+          <footer>{t.footer}</footer>
+        </I18nProvider>
+      </body>
+    </html>
+  );
+}

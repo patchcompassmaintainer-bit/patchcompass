@@ -1,0 +1,225 @@
+# PatchCompass
+
+[English](README.md) | **日本語**
+
+**「どの版に上げれば、どの脆弱性が消え、何が残るか」を、根拠つきで答える**セルフホスト型のダッシュボードです。対象は、Linux サーバーのミドルウェア (nginx、PostgreSQL、Tomcat など) です。
+
+> [!NOTE]
+> 開発初期 (MVP) です。
+
+## 特徴
+
+**1. 更新先を比べられる。** 系列ごとの最新版を1つずつ照合し直し、消える・残る・新たに該当する脆弱性と、サポート期限を並べます。たとえば PostgreSQL 13.14 (2026年12月20日時点のデータ):
+
+| 更新先 | サポート | 消える | 残る | 判定不能 |
+|---|---|---|---|---|
+| 13.23 (同じ系列) | 終了 | 12 | 40 | 59 |
+| **15.20 (推奨)** | 2027-11-11 まで | 52 | 0 | 2 |
+| 16.16 | 2028-11-09 まで | 52 | 0 | 2 |
+
+13.23 の判定不能が多いのは、サポート終了後に公開され、発行元が 13 系への影響を評価していない脆弱性があるためです。「影響なし」には数えません。
+
+**2. 入れ方の違いを区別する。** 公式版は本家の影響範囲で、OS 標準版は Ubuntu / Debian / RHEL / AlmaLinux / Rocky Linux の修正情報で判定します。nginx.org や PGDG のパッケージを OS の情報で「影響なし」と誤りません。Ubuntu Pro が必要な修正も分けて示します。
+
+**3. 分からないものは「判定不能」と言う。** 根拠と情報源を必ず添えます。
+
+**4. 精度を公開し、誰でも測り直せる。** 公式の脆弱性一覧を正解とした[検証結果](docs/accuracy.ja.md)と、そのスクリプトを同梱しています。
+
+そのほか、悪用の確認状況 (CISA KEV)・悪用確率 (EPSS)・外部公開の有無による優先度と期限、製品と OS のサポート終了日、Slack 通知、JVN の日本語情報、Claude などから使える[読み取り専用の MCP サーバー](#claude-から使う-mcp)があります。
+
+**5. 資産を登録せずに調べられる。** [製品名を入力するだけ](#製品を調べる)で、関連する脆弱性と更新先を表示します。初期カタログにない製品も調べられます。
+
+**6. アプリのライブラリも調べられる。** Next.js などアプリが使うライブラリを、[ロックファイルや SBOM から取り込み](#アプリのライブラリを調べる)、OSV の情報で照合します。
+
+### 別のツールが向く場合
+
+目的によっては、次のツールのほうが適しています。併用もできます。
+
+| 目的 | 候補 |
+|---|---|
+| サーバーの全パッケージを網羅的に調べる | [Vuls](https://github.com/future-architect/vuls)、[DeaconGuard](https://github.com/Cloudopsshell/deaconguard) |
+| コンテナイメージやロックファイルを調べる | [Trivy](https://github.com/aquasecurity/trivy)、[Grype](https://github.com/anchore/grype)、[OSV-Scanner](https://github.com/google/osv-scanner) |
+| SBOM を管理する、VEX を作る | [Dependency-Track](https://github.com/DependencyTrack/dependency-track)、[SBOMHub](https://github.com/youichi-uda/sbomhub) |
+| ネットワーク機器も含めて管理する、対応状況をチームで追う | [heretix](https://github.com/TITeee/heretix-management) |
+| CVE を幅広い情報源から調べる | [CVE Intel](https://github.com/Fazmin/cve-intel)、[OpenCVE](https://github.com/opencve/opencve) |
+
+PatchCompass は、コンテナイメージの検査、SBOM の管理や VEX、担当の割り当てや承認の手続きには対応していません。ライブラリの照合は、取り込んだ一覧の範囲だけです。
+
+初期カタログ: nginx, Apache HTTP Server, Tomcat, PostgreSQL, MySQL, MariaDB, Redis, OpenSSL, OpenSSH, PHP, Node.js, HAProxy, RabbitMQ, OpenJDK, Oracle Java SE
+
+## 始め方
+
+必要なもの: Docker と Docker Compose v2、`openssl` コマンド、外部への HTTPS 通信。
+
+```sh
+git clone https://github.com/patchcompassmaintainer-bit/patchcompass.git
+cd patchcompass
+./scripts/setup.sh            # 乱数のパスワードを入れた .env を作成
+docker compose up -d --build
+grep BASIC_AUTH .env          # ログイン情報を確認
+```
+
+<http://localhost:3000> を開き、「資産」 (Assets) で `examples/assets.csv` を取り込むと試せます。脆弱性情報の初回取得は、製品1つにつき15秒から1分ほどかかります。
+
+macOS の Colima など一部の環境では、ホームディレクトリ以下に置かないと設定ファイルをマウントできません。
+
+### CSV の形式
+
+| 列 | 必須 | 内容 |
+|---|---|---|
+| `asset` | ○ | 資産名。1台に同じ製品が複数あるときは `app-01/instance-a` のように分ける |
+| `product` | ○ | 製品の `slug` (例: `nginx`)。検索で追加した製品は、結果ページの URL の末尾 |
+| `version` | ○ | 使用中のバージョン |
+| `install_type` | | `upstream` (公式版、既定) または `distro` (apt / dnf で導入した OS 標準版) |
+| `os` | | `distro` の照合に使う。`ubuntu:20.04` `22.04` `24.04` `26.04`、`debian:12` `13`、`rhel` / `almalinux` / `rocky` の `:8` `:9` `:10` |
+| `internet_facing` | | `true` なら優先度を上げる。空欄なら変更しない (新規は `false`) |
+| `environment`, `owner` | | 環境名、担当。空欄なら変更せず、`-` で消去 |
+
+同じ資産と製品は上書きします。CSV に無い資産は削除しません。
+
+OS 標準版の `version` には、`1.24.0-2ubuntu7.5` のような完全なパッケージ版が必要です。サーバー上で次を実行すると、CSV を作れます。読み取りだけを行い、外部とは通信しません。nginx.org、PGDG、NodeSource のパッケージは、公式版として出力します。PATH 上の `java` がパッケージ外のものなら、`java -version` の版を公式版として出力します。
+
+```sh
+ssh web-01 sh -s < scripts/collect.sh > web-01.csv
+```
+
+### サーバーから自動で送る
+
+`collect.sh` の結果を毎日送り、資産を最新に保てます。手順は [docs/collect.ja.md](docs/collect.ja.md) にあります。トークンはサーバーごとに異なり、その資産の登録にしか使えません。7日以上報告がないサーバーは、ダッシュボードに表示します。
+
+## 製品を調べる
+
+画面の「製品を調べる」に製品名を入力します。バージョンも入れると、影響の有無と更新先の比較を表示します。入れなければ、関連する脆弱性を判定なしで並べます。
+
+カタログにない製品は、NVD の製品一覧から候補を探します (10秒〜1分ほど)。候補を選ぶと、脆弱性とリリース情報を取得します (20秒〜1分ほど)。調べた製品は、そのまま資産にも登録できます。
+
+検索欄の下の **「カタログ外の製品を一覧から選ぶ」** には、endoflife.date に載っていてカタログにない製品 (約470) が並び、分類と名前で絞り込めます。endoflife.date が NVD の識別子を載せている製品 (約半数) は、選ぶとすぐ取得を始めます。それ以外は、先に NVD の製品一覧から候補を選びます。一覧は worker が1日1回更新します。MCP の `browse_product_directory` でも同じ一覧を返します。
+
+- **worker の起動が必要です。** 外部への問い合わせは worker が行います。Cloud Run の構成では worker が定期実行のジョブなので、候補の検索と情報の取得は、それぞれ次回の実行時に進みます。
+- **外部に送るのは製品を特定する情報だけです。** NVD には入力した製品名と選んだ候補の識別子を送り、endoflife.date にはその製品のリリース情報を問い合わせます。バージョンや資産の情報は送りません。製品名の欄に、社名やサーバー名を入れないでください。
+- **カタログにない製品の精度は測っていません。** カタログの製品は識別子を人が確認していますが、検索で追加した製品は NVD の登録内容から自動で決めます。
+- **検索で追加した製品は、本家の情報 (NVD と CVE 発行元) だけで判定します。** OS 標準版として登録しても OS の修正情報は使えず、本家の範囲に入る脆弱性は「判定不能」になります。
+
+## アプリのライブラリを調べる
+
+画面の「アプリ」で、アプリ名を付けてライブラリの一覧を取り込みます。同じアプリ名で取り込むと、一覧を置き換えます。worker が OSV に問い合わせ、数秒〜数十秒で結果を表示します。
+
+| 形式 | 読むもの |
+|---|---|
+| `package-lock.json` (v2 / v3) | `packages` の各ライブラリ。ルートとワークスペースが直接使うものを「直接」とします |
+| CycloneDX JSON | `components` の `purl`。`dependencies` があれば直接・間接を区別します |
+| SPDX JSON | `packages` の `purl`。`DEPENDS_ON` / `DEPENDENCY_OF` があれば直接・間接を区別します |
+| `requirements.txt` | `name==version` の行だけ。範囲指定の行は読み飛ばします |
+
+- ファイルは 2MB、ライブラリは 10,000 件までです。1つでも誤りがあれば何も登録しません。
+- 優先度と期限は、サーバーの脆弱性と同じ規則です (CVE の別名で KEV・EPSS を参照)。件数はサーバーの脆弱性とは別に数えます。
+- 「推奨する版」は、そのライブラリの既知の脆弱性をすべて解消する最小の版です。OSV に問い合わせて、その版に脆弱性がないことも確かめます。互換性は考慮しません。
+- **OSV に送るのはパッケージ名と版 (purl) だけです。** アプリ名や資産の情報は送りません。
+- 照合できるのは npm、PyPI、Maven、Go、crates.io、RubyGems、NuGet、Packagist などです。それ以外の種類や、識別子 (purl) がないものは「照合対象外」として一覧に出し、「影響なし」とはしません。
+- Maven などの修飾子つきの版 (`-RC1`、`.Final`) は範囲と比べず、OSV の判定に従います。この場合、推奨する版は出せないことがあります。
+- 取り下げられた記録 (withdrawn) は数えません。
+- 見送りの記録と Slack 通知には、まだ対応していません。
+
+## 対応状況を記録する
+
+CVE のページで、資産ごとに「対応中」または「見送り」を記録できます。見送りには理由と期限が必要で、その間は件数・一覧・通知から外れます。期限が来る、優先度が上がる、修正版が公開される、のいずれかで自動的に一覧へ戻ります。
+
+## Claude から使う (MCP)
+
+PatchCompass を動かしている端末で、次を実行します。
+
+```sh
+claude mcp add --scope user patchcompass -- "$PWD/scripts/mcp.sh"
+```
+
+「何から更新すべき?」「PostgreSQL はどの系列に移るのがよい?」のように質問できます。Claude Desktop では、設定ファイルの `mcpServers` に `{"patchcompass": {"command": "/絶対パス/scripts/mcp.sh"}}` を追加します。
+
+- 回答の文言 (判定の理由など) は `.env` の `APP_LANGUAGE` に従います。既定は英語 (`en`) で、`ja` にすると日本語になります。
+- 参照専用で、資産の登録や削除はできません。DB にも読み取り専用で接続します。
+- 起動中のコンテナ内で標準入出力を使って動くため、ポートは開きません。この端末で Docker を操作できる人だけが使えます。
+- **質問に応じて、資産名・担当・バージョン・脆弱性が AI の提供元に送られます。** 社内の規程を確認してから使ってください。
+
+## 設定
+
+`.env` で設定します。一覧は [.env.example](.env.example) を参照してください。
+
+- **`NVD_API_KEY`**: [無料で取得](https://nvd.nist.gov/developers/request-an-api-key)でき、取得が速くなります。
+- **`SLACK_WEBHOOK_URL`**: 未設定なら通知しません。
+- **`APP_LANGUAGE`**: Slack 通知と MCP サーバーの言語。`en` (既定) または `ja`。変更後は `docker compose up -d` を実行します。
+- **製品の追加**: `backend/catalog/` に YAML を追加し、`docker compose restart api worker` を実行します。書式は [default.yaml](backend/catalog/default.yaml) を参照してください。
+
+### 表示言語
+
+画面は既定で英語です。ヘッダーの言語メニューで切り替えると、ブラウザーの Cookie (`lang`、1年間有効) に保存され、利用者ごとに選べます。ブラウザーの言語設定には従いません。日時は `.env` の `TZ` (既定 `Asia/Tokyo`) で表示します。判定の理由やエラーなど、API が返す文言も選んだ言語になります。Slack 通知と MCP サーバーは `APP_LANGUAGE` に従います。
+
+### 社内に公開する場合
+
+資産一覧は攻撃者にとって弱点の地図になります。**インターネットには公開しないでください。**
+
+既定ではこの端末からしか接続できません。公開する場合は、TLS に対応したリバースプロキシを前段に置き、`PUBLIC_URL` を設定してください。プロキシは元のホスト名を渡す必要があります。渡さないと、表示はできても登録や削除が失敗します。nginx の例:
+
+```nginx
+location / {
+  proxy_pass http://127.0.0.1:3000;
+  proxy_set_header Host $host;
+  client_max_body_size 3m;
+}
+```
+
+標準の認証は共有パスワード1組で、失敗回数の制限はありません。必要ならプロキシ側で制限や SSO を追加してください。
+
+Google Cloud で動かす構成例 (IAP による SSO 付き) は [infra/gcp](infra/gcp/README.ja.md) にあります。
+
+### バックアップと更新
+
+```sh
+docker compose exec -T db pg_dump -U patchcompass -Fc patchcompass > patchcompass.dump
+
+# 復元 (今のデータは置き換わります)
+docker compose stop api worker
+docker compose exec -T db pg_restore -U patchcompass -d patchcompass --clean --if-exists --single-transaction < patchcompass.dump
+docker compose up -d
+
+git pull
+docker compose build --pull && docker compose pull db   # ベースイメージの修正も取り込む
+docker compose up -d                                     # DB の変更は起動時に自動適用
+```
+
+## 判定の限界
+
+- **OS 標準版 (`distro`) は `os` の指定が必要です。** 指定がなければ、本家の範囲に入るものは「判定不能」とします。
+- **外部リポジトリ版を `distro` として登録すると「判定不能」になります。** OS の修正情報は当てはまらないためです。本家と同じ版なら `upstream` として登録してください。
+- **RHEL 系は「判定不能」が多めです。** 古いモジュール系列や OS 側の情報がない CVE は、影響なしと断定しません。
+- **サポートが終わった系列は「判定不能」が増えます。** 終了後に公開された脆弱性を、発行元が評価しないことが多いためです。
+- Ubuntu Pro (ESM) でだけ修正される脆弱性も、未適用なら「影響あり」になります。
+- **同梱ライブラリの脆弱性は検出できないことがあります。** CVE がライブラリ側にだけ登録されている場合です (例: Tomcat 同梱の Commons FileUpload の CVE-2025-48976、OpenJDK 同梱の FreeType の CVE-2026-23865)。
+- **OpenJDK は Oracle の CVE で判定します。** Oracle が挙げない系列を OpenJDK が影響ありとすることがあり、見落としになります。Oracle が Performance Pack 版 (`8u401-perf`) だけを挙げた CVE は、OpenJDK 8 では「判定不能」とします。
+- 設定や使っている機能までは見ません。「影響あり」でも、該当機能を使っていなければ影響しない場合があります。
+- 対応の最終判断では、必ずベンダーの公式情報を確認してください。
+- 更新計画は、設定や API の互換性、データ移行の手間を考慮しません。系列の最新版は endoflife.date の情報に依存します。
+
+照合の精度と測り方は [docs/accuracy.ja.md](docs/accuracy.ja.md) にあります。
+
+## 情報源
+
+| 情報源 | 用途 | 取得間隔 |
+|---|---|---|
+| [NVD API](https://nvd.nist.gov/developers) (CVE 発行元の情報を含む) | 脆弱性と影響範囲 | 2時間 |
+| [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | 悪用の確認状況 | 1時間 |
+| [EPSS](https://www.first.org/epss/) (FIRST) | 悪用確率 | 1日 |
+| [Ubuntu](https://ubuntu.com/security/cves) ([OSV](https://osv.dev/) 経由) | OS の修正版 | 2時間 |
+| [Debian Security Tracker](https://security-tracker.debian.org/) | OS の修正版 | 12時間 |
+| [Red Hat](https://access.redhat.com/security/data)、[AlmaLinux](https://errata.almalinux.org/)、[Rocky Linux](https://errata.rockylinux.org/) (OSV 経由を含む) | OS の修正版 | 12〜24時間 |
+| [endoflife.date](https://endoflife.date/) | 最新版とサポート終了日 | 1日 |
+| [JVN](https://jvn.jp/) / [JVN iPedia](https://jvndb.jvn.jp/) | 日本語情報 | 1時間 |
+| [OSV](https://osv.dev/) | アプリのライブラリの脆弱性 | 2時間 (取り込み直後にも) |
+
+This product uses the NVD API but is not endorsed or certified by the NVD. 各データの利用条件は提供元に従ってください。資産情報を情報源に送ることはありませんが、NVD や OSV への検索条件から、登録済みの製品、調べた製品、OS の種類、アプリが使うライブラリは推測できます。
+
+## 開発
+
+設計は [docs/architecture.ja.md](docs/architecture.ja.md)、参加方法は [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md)、脆弱性の報告は [SECURITY.md](SECURITY.md) を参照してください。
+
+## ライセンス
+
+[Apache License 2.0](LICENSE)

@@ -1,0 +1,7 @@
+asset,environment,owner,internet_facing,product,version,install_type,os
+web-01,production,platform-team,true,nginx,1.30.4,upstream,
+web-01,production,platform-team,true,openssl,3.0.13-0ubuntu3.4,distro,ubuntu:24.04
+web-02,production,platform-team,true,nginx,1.30.9,upstream,
+app-01,production,dev-team,false,tomcat,9.0.98,upstream,
+app-01,production,dev-team,false,openssh,9.6p1,upstream,
+db-01,production,platform-team,false,postgresql,13.14,upstream,
