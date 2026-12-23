@@ -1,3 +1,4 @@
+import logging
 import secrets
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
@@ -23,6 +24,8 @@ MAX_SBOM_BYTES = 2_000_000  # Fits the web upload limit (3MB) and a typical upst
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # uvicorn configures only its own loggers; without this, "migration applied" and sign-in warnings never reach the logs
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     if not settings.api_token:
         raise RuntimeError(i18n.t("api.token_required"))
     if settings.auth_mode not in ("local", "iap"):  # A typo must not silently select a mode the web is not using

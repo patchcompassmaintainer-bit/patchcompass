@@ -4,7 +4,7 @@ import { useI18n } from "../i18n-client";
 import { Result } from "../result";
 import { changePassword } from "./actions";
 
-export function PasswordForm({ first, min }: { first: boolean; min: number }) {
+export function PasswordForm({ first, min, login }: { first: boolean; min: number; login: string }) {
   const [state, action, pending] = useActionState(changePassword.bind(null, first), {});
   const { t } = useI18n();
   const m = t.account;
@@ -12,6 +12,8 @@ export function PasswordForm({ first, min }: { first: boolean; min: number }) {
     <form action={action} className="panel stack">
       <Result state={state} />
       {/* Lets password managers save the new password under the right ID */}
+      <input name="username" autoComplete="username" value={login} readOnly tabIndex={-1} aria-hidden
+        style={{ position: "absolute", width: 1, height: 1, padding: 0, border: 0, opacity: 0, pointerEvents: "none" }} />
       <label>{first ? m.currentInitial : m.current}<input type="password" name="current" required maxLength={128} autoComplete="current-password" autoFocus={first} /></label>
       <label>{m.new}<input type="password" name="new" required minLength={min} maxLength={128} autoComplete="new-password" aria-describedby="pw-hint" /></label>
       <label>{m.confirm}<input type="password" name="confirm" required minLength={min} maxLength={128} autoComplete="new-password" /></label>

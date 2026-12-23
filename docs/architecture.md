@@ -26,7 +26,7 @@
 - The **MCP server** (`backend/app/mcp_server.py`) is started inside the api container by `scripts/mcp.sh`. It uses only standard input and output and connects to the database read-only. Its aggregates call the same functions as the API.
 - **Product lookup**: the api records the request in the database and the worker queries outside services. See [below](#product-lookup-backendapplookuppy).
 - There is no queue or search engine; everything is kept in PostgreSQL. Advisory locks prevent concurrent runs.
-- Cloud-specific code is limited to `infra/` and the web's `AUTH_MODE=iap` / `API_AUDIENCE`.
+- Cloud-specific code is limited to `infra/`, `AUTH_MODE=iap` (the web verifies the IAP signature, the api identifies members by email) and `API_AUDIENCE`.
 
 ## Language
 
@@ -152,7 +152,7 @@ The due date counts from the day the finding reached that priority.
 - Every `/api` route except `/healthz`, `/api/auth/login`, `/api/auth/logout` and `/api/ingest` resolves the member first; writes additionally require `editor` or `admin`. A member still on an initial password can only read their own account and change the password.
 - The api trusts the identity headers because only the web can call it (`API_TOKEN`, plus service-to-service auth on Cloud Run). In `local` mode it accepts only the session token and ignores `x-actor`; in `iap` mode it accepts the email the web verified from the IAP signature.
 - An initial password issued by an administrator is shown once, works for 7 days and must be changed at first sign-in. Disabling a member, or issuing a new initial password, ends their sessions.
-- Sign-in attempts, member changes and password changes are written to `audit_logs`. An ID that does not belong to a member is not recorded as typed, because people sometimes type a password into the ID field.
+- Sign-in attempts, member changes and password changes are written to `audit_logs`. Text typed as an ID that is not a member's is never stored: it stays out of `audit_logs`, and `login_attempts` keeps only a hash, because people sometimes type a password into the ID field. The worker deletes sign-in attempts after a day and ended sessions.
 
 ## Remediation status (`decisions`)
 

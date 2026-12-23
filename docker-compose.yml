@@ -45,7 +45,7 @@ services:
       <<: *backend-env
       # The first administrator, created only while there are no members. Sign in with these and add the others on Members
       BASIC_AUTH_USER: ${BASIC_AUTH_USER:-admin}
-      BASIC_AUTH_PASSWORD: ${BASIC_AUTH_PASSWORD:?create .env first (scripts/setup.sh)}
+      BASIC_AUTH_PASSWORD: ${BASIC_AUTH_PASSWORD:-}
     depends_on: {db: {condition: service_healthy}}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz', timeout=3)"]

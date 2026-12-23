@@ -13,16 +13,18 @@ export async function POST(req: NextRequest) {
   const form = await req.formData().catch(() => null);
   const text = (k: string, max: number) => String(form?.get(k) ?? "").slice(0, max);
   const next = safeBack(text("next", 500) || "/");
+  const back = (reason: string) => seeOther(`/login?error=${reason}${next === "/" ? "" : `&next=${encodeURIComponent(next)}`}`);
   const res = await callApi("/api/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       login: text("login", 200), password: text("password", 1000), ip: clientIp(req), user_agent: (req.headers.get("user-agent") ?? "").slice(0, 300),
     }),
-  });
+  }).catch(() => null);
+  if (!res) return back("unavailable"); // The api is not running
   if (!res.ok) {
     const reason = res.headers.get("x-auth") ?? "";
-    return seeOther(`/login?error=${REASONS.has(reason) ? reason : "error"}${next === "/" ? "" : `&next=${encodeURIComponent(next)}`}`);
+    return back(REASONS.has(reason) ? reason : "error");
   }
   const { token, max_age, must_change } = await res.json();
   const cookie = `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${Number(max_age)}; HttpOnly; SameSite=Lax${isHttps(req) ? "; Secure" : ""}`;

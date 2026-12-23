@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import type { Issued, Member } from "@/lib/api";
 import { useI18n } from "../i18n-client";
 import { Result } from "../result";
@@ -12,23 +12,33 @@ type Mode = "local" | "iap";
 export function Invitation({ issued, mode, url }: { issued: Issued; mode: Mode; url: string }) {
   const { t, dateTime } = useI18n();
   const m = t.members;
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"" | "ok" | "failed">("");
+  const title = useRef<HTMLHeadingElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  // The form above was just cleared and lost the focus: move to the invitation, which also makes screen readers announce it
+  useEffect(() => title.current?.focus(), []);
   const who = issued.member.display_name || issued.member.login;
   const role = t.roles[issued.member.role];
   const text = issued.password
     ? m.guideLocal({ name: who, url, login: issued.member.login, password: issued.password, until: dateTime(issued.expires_at), role })
     : m.guideIap({ name: who, url, login: issued.member.login, role });
   const copy = async () => {
-    await navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false));
+    try {
+      await navigator.clipboard.writeText(text); // Not available on plain HTTP other than localhost
+      setCopied("ok");
+    } catch {
+      box.current?.focus(); // Selects the text (onFocus), so the person can copy it by hand
+      setCopied("failed");
+    }
   };
   return (
     <section className="notice ok invitation" aria-labelledby="invite-title">
-      <h3 id="invite-title">{m.guideTitle(who)}</h3>
+      <h3 id="invite-title" ref={title} tabIndex={-1}>{m.guideTitle(who)}</h3>
       <p>{issued.password ? m.guideNote : m.guideNoteIap}</p>
-      <textarea readOnly value={text} rows={text.split("\n").length + 1} aria-label={m.guideTitle(who)} onFocus={(e) => e.currentTarget.select()} />
+      <textarea ref={box} readOnly value={text} rows={text.split("\n").length + 1} aria-label={m.guideTitle(who)} onFocus={(e) => e.currentTarget.select()} />
       <div className="row">
         <button type="button" className="primary" onClick={copy}>{m.copy}</button>
-        <span role="status" className="muted">{copied ? m.copied : ""}</span>
+        <span role="status" className="muted">{copied === "ok" ? m.copied : copied === "failed" ? m.copyFailed : ""}</span>
       </div>
     </section>
   );
@@ -55,14 +65,15 @@ export function AddMember({ mode, url }: { mode: Mode; url: string }) {
         <div className="row">
           <label>{mode === "iap" ? m.loginEmail : m.login}
             <input name="login" required maxLength={200} pattern="[A-Za-z0-9._@+\-]+" title={m.loginHint} type={mode === "iap" ? "email" : "text"}
-              autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={mode === "iap" ? "name@example.com" : "taro.yamada"} />
+              autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={mode === "iap" ? "name@example.com" : "taro.yamada"}
+              defaultValue={state.values?.login} />
           </label>
-          <label>{m.name}<input name="display_name" maxLength={100} autoComplete="off" /></label>
-          <label>{m.role}<RoleSelect /></label>
+          <label>{m.name}<input name="display_name" maxLength={100} autoComplete="off" defaultValue={state.values?.display_name} /></label>
+          <label>{m.role}<RoleSelect key={state.values?.role} value={state.values?.role} /></label>
           <button className="primary" disabled={pending}>{pending ? m.adding : m.addButton}</button>
         </div>
       </form>
-      {state.issued && <Invitation issued={state.issued} mode={mode} url={url} />}
+      {state.issued && <Invitation key={state.issued.password ?? state.issued.member.id} issued={state.issued} mode={mode} url={url} />}
     </>
   );
 }
@@ -103,7 +114,7 @@ export function ResetPassword({ member, url }: { member: Member; url: string }) 
         <p style={{ marginTop: 0 }}>{m.resetNote}</p>
         <button disabled={pending}>{pending ? m.resetting : m.reset}</button>
       </form>
-      {state.issued && <Invitation issued={state.issued} mode="local" url={url} />}
+      {state.issued && <Invitation key={state.issued.password} issued={state.issued} mode="local" url={url} />}
     </>
   );
 }

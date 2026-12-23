@@ -34,7 +34,7 @@ export default async function Assets({ searchParams }: { searchParams: Promise<R
           <h2 id="add">{m.addOne}</h2><AddForm key={`${product}/${version}`} products={options} product={product} version={version} />
           <h2>{m.addCsv}</h2><ImportForm />
         </>
-      ) : <ViewOnly />}
+      ) : <div id="add"><ViewOnly /></div>}
       <h2>{m.registered(assets.length)}</h2>
       {assets.length > 0 && <Pager path="/assets" {...view} />}
       {view.items.length > 0 && (

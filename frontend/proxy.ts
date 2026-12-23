@@ -20,7 +20,10 @@ export async function proxy(req: NextRequest) {
     if (req.nextUrl.pathname !== "/") to.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search);
     return NextResponse.redirect(to, 303);
   }
-  return NextResponse.next();
+  // For lib/api.ts: where to come back to when the API says the session has ended. Set here, so a client cannot choose it
+  const headers = new Headers(req.headers);
+  headers.set("x-pc-path", req.nextUrl.pathname + req.nextUrl.search);
+  return NextResponse.next({ request: { headers } });
 }
 
 // For /ingest (automated collection from servers), the API verifies the per-asset token

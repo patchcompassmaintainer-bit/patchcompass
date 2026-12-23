@@ -3,6 +3,7 @@ import type { Lang } from "./i18n";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { authMode, authenticate, identity } from "./auth";
+import { safeBack } from "./back";
 import { getI18n, getLang } from "./lang";
 
 const BASE = process.env.API_URL ?? "http://api:8000";
@@ -36,15 +37,19 @@ export async function who(): Promise<Record<string, string>> {
   return identity(auth);
 }
 
+/** The session ended (12 hours without use, or the member was disabled): sign in again and come back to this page */
+export async function signInAgain(): Promise<never> {
+  // With IAP there is no sign-in page: a 401 then means the web and the api are set to different AUTH_MODEs
+  if (authMode() !== "local") throw new Error("The api did not accept the IAP identity: check that AUTH_MODE is the same for web and api");
+  const next = safeBack((await headers()).get("x-pc-path"));
+  redirect(`/login?expired=1${next === "/" ? "" : `&next=${encodeURIComponent(next)}`}`);
+}
+
 /** Request on behalf of the signed-in member. Sends them to sign in, or to set a new password, when the API asks */
 export async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const res = await callApi(path, init, await who());
   const reason = res.headers.get("x-auth");
-  // With IAP there is no sign-in page: a 401 then means the web and the api are set to different AUTH_MODEs
-  if (res.status === 401 && reason === "login") {
-    if (authMode() !== "local") throw new Error("The api did not accept the IAP identity: check that AUTH_MODE is the same for web and api");
-    redirect("/login");
-  }
+  if (res.status === 401 && reason === "login") await signInAgain();
   if (res.status === 403 && reason === "password") redirect("/account");
   return res;
 }

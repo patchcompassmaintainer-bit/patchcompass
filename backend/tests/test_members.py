@@ -185,7 +185,7 @@ def test_repeated_failures_lock_the_id_for_that_address(client, local):
 def test_an_id_is_refused_after_many_failures_from_anywhere(client, local):
     with local.pool.connection() as conn:
         conn.execute("INSERT INTO login_attempts (login, ip, ok) SELECT %s, '192.0.2.' || n, false FROM generate_series(1, %s) n",
-                     (local._key("tester@example.com"), local.LOCK_LOGIN))
+                     (local._key("sign-in:tester@example.com"), local.LOCK_LOGIN))
     assert sign_in(client, "tester@example.com", "admin-password-1").status_code == 429
     assert "admin" in local.reset_from_cli.__doc__  # Recovery: scripts/reset-password.sh
     out = local.reset_from_cli("TESTER@example.com")
@@ -227,6 +227,51 @@ def test_guessing_the_current_password_is_limited(client, local):
         assert change("a-wrong-guess").status_code == 422
     assert change(password).status_code == 429
     assert sign_in(client, "erin", password).status_code == 200  # Signing in is counted separately
+    # A new initial password from an administrator ends the lock
+    erin = member_id(client, "erin", local.admin_headers)
+    password = client.post(f"/api/members/{erin}/password", headers=local.admin_headers).json()["password"]
+    s = session(sign_in(client, "erin", password).json()["token"])
+    # Text typed into the sign-in form cannot count against someone's password change
+    for _ in range(local.LOCK_PAIR):
+        sign_in(client, "password:erin", "x")
+    assert change(password).status_code == 200
+
+
+def test_a_session_is_not_issued_for_a_password_replaced_meanwhile(client, local, monkeypatch):
+    password = add(client, "henry", headers=local.admin_headers).json()["password"]
+    henry = member_id(client, "henry", local.admin_headers)
+    real = local.check_password
+
+    def slow(given, stored):  # An administrator issues a new password while this sign-in is still hashing
+        ok = real(given, stored)
+        monkeypatch.setattr(local, "check_password", real)
+        client.post(f"/api/members/{henry}/password", headers=local.admin_headers)
+        return ok
+
+    monkeypatch.setattr(local, "check_password", slow)
+    assert sign_in(client, "henry", password).status_code == 401
+    with local.pool.connection() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM sessions WHERE user_id = %s", (henry,)).fetchone()["n"] == 0
+
+
+def test_sign_in_is_refused_while_hashing_is_saturated(client, local, monkeypatch):
+    import threading
+    busy = threading.BoundedSemaphore(1)
+    busy.acquire()
+    full = type("Full", (), {"acquire": lambda self, timeout: busy.acquire(timeout=0.01), "release": busy.release})
+    monkeypatch.setattr(local, "_hashing", full())
+    assert sign_in(client, "tester@example.com", "admin-password-1").status_code == 503
+
+
+def test_prune_removes_old_attempts_and_ended_sessions(client, local):
+    erin = member_id(client, "erin", local.admin_headers)
+    with local.pool.connection() as conn:
+        conn.execute("INSERT INTO login_attempts (at, login, ok) VALUES (now() - interval '2 days', 'old', false)")
+        conn.execute("UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE user_id = %s", (erin,))
+    local.prune()
+    with local.pool.connection() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM login_attempts WHERE login = 'old'").fetchone()["n"] == 0
+        assert conn.execute("SELECT count(*) AS n FROM sessions WHERE expires_at < now()").fetchone()["n"] == 0
 
 
 def test_must_change_and_viewer_cannot_use_any_write_route(client, local):
@@ -274,6 +319,8 @@ def test_first_admin_in_local_mode(local):
         try:
             conn.commit()
             local.bootstrap("root", "")  # No password: nobody is created
+            local.bootstrap("ops team", "first-admin-password")  # Nor someone who could never sign in
+            local.bootstrap("root", "x" * (local.MAX_PASSWORD + 1))
             assert conn.execute("SELECT count(*) AS n FROM users").fetchone()["n"] == 0
             conn.commit()
             local.bootstrap("root", "first-admin-password")

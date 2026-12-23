@@ -10,7 +10,7 @@ import threading
 import time
 from datetime import timedelta
 
-from . import lookup
+from . import lookup, members
 from .db import pool, startup
 from .i18n import error
 from .notify import notify_new_findings
@@ -96,6 +96,7 @@ def tick() -> None:
                 if due:
                     run_source(name)
             try:
+                members.prune()
                 notify_new_findings()
             except Exception as e:  # URL is secret, so don't log the exception text
                 log.error("slack notification failed: %s", type(e).__name__)

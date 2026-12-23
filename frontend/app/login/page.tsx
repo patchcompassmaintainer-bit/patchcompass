@@ -15,12 +15,15 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
   if (s.me) redirect(s.me.must_change ? "/account" : next);
   const { t } = await getI18n();
   const m = t.auth;
-  const error = typeof sp.error === "string" ? ({ failed: m.failed, locked: m.locked, expired: m.expired } as Record<string, string>)[sp.error] ?? m.error : null;
+  const known: Record<string, string> = { failed: m.failed, locked: m.locked, expired: m.expired, unavailable: m.unavailable };
+  // Say so before the person types a password, when the API or the database is down
+  const error = typeof sp.error === "string" ? known[sp.error] ?? m.error : s.reason === "error" ? m.unavailable : null;
   return (
     <div className="narrow">
       <h1>{m.title}</h1>
       {error && <div role="alert" className="notice error">{error}</div>}
       {sp.out && !error && <div role="status" className="notice ok">{m.signedOut}</div>}
+      {sp.expired && !sp.out && !error && <div role="status" className="notice warn">{m.sessionEnded}</div>}
       <form method="post" action="/auth/login" className="panel stack">
         <input type="hidden" name="next" value={next} />
         <label>{m.login}<input name="login" required maxLength={200} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus /></label>

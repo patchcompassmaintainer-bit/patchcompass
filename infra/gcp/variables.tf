@@ -13,8 +13,13 @@ variable "allowed_members" {
 }
 
 variable "admin_email" {
-  description = "Google account of the first PatchCompass administrator. They add the other members on the Members page"
+  description = "Email address of the Google account of the first PatchCompass administrator (no user: prefix). They add the other members on the Members page"
   type        = string
+
+  validation {
+    condition     = can(regex("^[^@:\\s]+@[^@:\\s]+$", var.admin_email))
+    error_message = "Set admin_email to a plain email address such as you@example.com, without the user: prefix."
+  }
 }
 
 variable "image_tag" {

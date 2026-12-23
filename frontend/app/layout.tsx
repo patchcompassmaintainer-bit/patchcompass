@@ -23,7 +23,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
               <LangSwitch />
               {me && (
                 <>
-                  <Link href="/account" title={t.nav.account}>{me.display_name || me.login}<span className="muted"> · {t.roles[me.role]}</span></Link>
+                  <Link href="/account" title={t.nav.account}><span className="visually-hidden">{t.nav.account}: </span>{me.display_name || me.login}<span className="muted"> · {t.roles[me.role]}</span></Link>
                   {me.mode === "local" && <form method="post" action="/auth/logout"><button className="link">{t.nav.signOut}</button></form>}
                 </>
               )}
@@ -31,7 +31,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
           </header>
           <main>
             {!me && s.reason === "member"
-              ? <div role="alert" className="notice error"><strong>{t.auth.notMember}</strong><div>{s.message}</div><div>{t.auth.notMemberNote}</div></div>
+              ? <div role="alert" className="notice error"><strong>{t.auth.notMember}</strong><div>{s.message}</div></div>
               : children}
           </main>
           <footer>{t.footer}</footer>

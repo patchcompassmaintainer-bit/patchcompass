@@ -26,8 +26,10 @@ jobs:
             localhost:3000/auth/login | grep -q 'error=failed'
           curl -sf -c jar --data-urlencode "login=$BASIC_AUTH_USER" --data-urlencode "password=$BASIC_AUTH_PASSWORD" localhost:3000/auth/login > /dev/null
           grep -q pc_session jar
-          curl -sf -b jar localhost:3000/ > /dev/null
-          curl -sf -b jar localhost:3000/members > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b jar localhost:3000/)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b jar localhost:3000/members)" = 200
+          # A form post from another site is refused
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://other.example' -d login=x localhost:3000/auth/login)" = 403
   terraform:
     runs-on: ubuntu-latest
     steps:

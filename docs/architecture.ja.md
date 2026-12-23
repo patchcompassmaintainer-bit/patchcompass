@@ -26,7 +26,7 @@
 - **MCP サーバー** (`backend/app/mcp_server.py`) は `scripts/mcp.sh` が api コンテナ内で起動する。標準入出力だけを使い、DB には読み取り専用で接続する。集計は API と同じ関数を呼ぶ。
 - **製品の検索**は、api が依頼を DB に記録し、worker が外部に問い合わせる。詳しくは[下記](#製品の検索-backendapplookuppy)。
 - キューや検索エンジンは置かず、PostgreSQL に集約する。多重起動は advisory lock で防ぐ。
-- クラウド固有の処理は `infra/` と、web の `AUTH_MODE=iap` / `API_AUDIENCE` だけに限る。
+- クラウド固有の処理は `infra/`、`AUTH_MODE=iap` (web が IAP の署名を検証し、api がメールアドレスでメンバーを特定する)、`API_AUDIENCE` だけに限る。
 
 ## 言語
 
@@ -152,7 +152,7 @@ worker: sources/osv.py ─▶ OSV querybatch ─▶ osv_queries (版ごとの該
 - `/healthz`、`/api/auth/login`、`/api/auth/logout`、`/api/ingest` を除くすべての `/api` は、まずメンバーを特定する。変更系はさらに `editor` か `admin` を要求する。初期パスワードのままのメンバーは、自分のアカウントの参照とパスワード変更しかできない。
 - api が利用者を示すヘッダーを信頼するのは、api を呼べるのが web だけだからである (`API_TOKEN`、Cloud Run ではサービス間認証も併用)。`local` ではセッショントークンだけを受け付けて `x-actor` は無視し、`iap` では web が IAP の署名で確認したメールアドレスを受け付ける。
 - 管理者が発行する初期パスワードは一度だけ表示され、7日間有効で、初回ログイン時に変更が必要。メンバーの無効化と初期パスワードの再発行は、その人のセッションを終了させる。
-- ログインの試行、メンバーの変更、パスワードの変更は `audit_logs` に記録する。メンバーのものでない ID は、入力されたままでは記録しない。ID 欄に誤ってパスワードを入力する人がいるためである。
+- ログインの試行、メンバーの変更、パスワードの変更は `audit_logs` に記録する。メンバーのものでない ID として入力された文字列は保存しない。`audit_logs` には書かず、`login_attempts` にはハッシュだけを残す。ID 欄に誤ってパスワードを入力する人がいるためである。ログインの試行は1日後に、終了したセッションは随時、worker が削除する。
 
 ## 対応状況 (`decisions`)
 

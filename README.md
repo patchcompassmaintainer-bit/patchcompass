@@ -128,23 +128,29 @@ On a CVE page, you can mark each asset as "In progress" or "Risk accepted". Acce
 
 ## Members and roles
 
-Each person signs in with their own ID and password. The first administrator comes from `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD` in `.env`, and is created only while there are no members; changing `.env` later does not change existing members.
+Each person signs in with their own ID and password. The first administrator comes from `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD` in `.env`, and is created only while there are no members; changing `.env` later does not change existing members. After the first sign-in, change that password on **Account**, so that the one written in `.env` no longer works.
 
 | Role | Can do |
 |---|---|
-| Viewer | View every page |
-| Editor | Also register and change assets, applications and products, record decisions, and update the data |
+| Viewer | View everything except member management |
+| Editor | Also add, change and delete assets and apps, add products, record decisions, and start a data update |
 | Administrator | Also delete products and manage members |
 
 To add someone, an administrator opens **Members**, enters an ID, a display name and a role, and sends the invitation shown on screen to that person. It contains the address, the ID and an initial password that works for 7 days; on first sign-in the person sets their own password (12 characters or more). The initial password is shown only once. If someone forgets their password or it expires, an administrator issues a new initial password on their member page.
 
-- To stop someone signing in, disable them; they are signed out at once. Disabled members can be deleted. Audit logs keep their name.
+- To stop someone signing in, disable them; they are signed out at once. Disabled members can be deleted. The audit log keeps their ID.
 - Administrators cannot change their own role or status, so at least one active administrator always remains.
-- After 10 failed sign-ins in 15 minutes for the same ID from the same address, further tries are refused for up to 15 minutes. (Without a reverse proxy and `TRUSTED_PROXY_HOPS`, all addresses count as one.) An ID is also refused after 50 failures from anywhere, so someone on your network could keep a member out by failing on purpose.
-- If an administrator is locked out or forgets their password, run `./scripts/reset-password.sh ID` on the host. It prints a new initial password and clears the lock.
+- Failed sign-ins are counted over 15 minutes, and further tries are refused for up to 15 minutes after:
+  - 10 failures for the same ID from the same address. Without a reverse proxy and `TRUSTED_PROXY_HOPS`, all addresses count as one, so this is 10 failures for the ID from anyone.
+  - 50 failures for the same ID from any addresses, or 50 failures from the same address for any IDs.
+
+  So someone on your network can keep a member out by failing on purpose. A new initial password from an administrator ends the lock.
+- If an administrator is locked out or forgets their password, run `./scripts/reset-password.sh ID` on the host (the stack must be running; not for `AUTH_MODE=iap`). It prints a new initial password and ends the lock.
+- Changing your password signs you out in your other browsers. Ten wrong entries of the current password stop the change form for 15 minutes.
+- The audit log has no page yet. To read it: `docker compose exec db psql -U patchcompass -c "SELECT at, actor, action, detail FROM audit_logs ORDER BY id DESC LIMIT 50"`. It is never trimmed automatically.
 - IDs are not recycled safely: audit logs and decisions record the ID as text, so a new member given a former member's ID appears under the same name.
 - Sessions end after 12 hours without use, and after 7 days at most.
-- Automatic reports from servers (`/ingest`) and the MCP server do not use members; they work as before.
+- Automatic reports from servers (`/ingest`) and the MCP server do not use members: reports carry a token per asset, and the MCP server runs with your access to Docker on the host.
 
 With `AUTH_MODE=iap` (Google Cloud), people sign in with their Google account and are added by email address; see [infra/gcp](infra/gcp/README.md).
 
@@ -194,25 +200,37 @@ location / {
 
 Also set these in `.env`:
 
-- **`PUBLIC_URL`**: the address people open (e.g. `https://patchcompass.example.internal`). Invitations to new members link to it, and with `https://` the sign-in cookie is HTTPS-only.
+- **`PUBLIC_URL`**: the address people open (e.g. `https://patchcompass.example.internal`). Invitations to new members link to it, and with `https://` the sign-in cookie is HTTPS-only. Set it only once that address works: with an `https://` value, signing in over plain `http://` returns to the sign-in page, because browsers drop the cookie.
 - **`TRUSTED_PROXY_HOPS=1`**: tells PatchCompass that one reverse proxy of yours sets `X-Forwarded-For`, so failed sign-ins are limited per person's address. Leave it at `0` without a proxy; the header is then ignored, because anyone could write it.
 
 An example deployment on Google Cloud (with SSO through IAP) is in [infra/gcp](infra/gcp/README.md).
 
 ### Backup and upgrade
 
+Back up (the dump contains everything, including members and their password hashes):
+
 ```sh
 docker compose exec -T db pg_dump -U patchcompass -Fc patchcompass > patchcompass.dump
+```
 
-# Restore (replaces the current data)
-docker compose stop api worker
-docker compose exec -T db pg_restore -U patchcompass -d patchcompass --clean --if-exists --single-transaction < patchcompass.dump
-docker compose up -d
+Upgrade, after taking a backup:
 
+```sh
 git pull
 docker compose build --pull && docker compose pull db   # also pick up base image fixes
 docker compose up -d                                     # database changes are applied at startup
 ```
+
+Restore. This replaces all current data, so members, passwords and sessions go back to what they were at the time of the dump. The database is emptied first, because tables added by a newer version would otherwise stay behind and stop the api from starting:
+
+```sh
+docker compose stop api worker web
+docker compose exec -T db psql -U patchcompass -d patchcompass -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+docker compose exec -T db pg_restore -U patchcompass -d patchcompass --no-owner --single-transaction < patchcompass.dump
+docker compose up -d
+```
+
+Run a restored dump with the same version of PatchCompass that made it, or a newer one. To go back to an older version after an upgrade, check out that version and restore the dump taken before the upgrade.
 
 ## Limitations
 

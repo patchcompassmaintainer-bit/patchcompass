@@ -33,7 +33,7 @@ h2 { font-size: 16px; margin: 32px 0 10px; }
 .counts strong { display: block; font-size: 28px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 0 24px; align-items: start; }
 .cols > * { min-width: 0; }
-.scroll { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.scroll { position: relative; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
 tr:last-child td { border-bottom: 0; }
@@ -98,7 +98,9 @@ header .lang select { padding: 4px 28px 4px 8px; font-size: 14px; }
 .notice.warn a { color: inherit; text-decoration: underline; }
 /* Members and sign-in */
 header .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-left: auto; padding-bottom: 10px; font-size: 14px; }
-header .who > a { color: var(--text); }
+header .who { min-width: 0; max-width: 100%; }
+header .who > a { color: var(--text); overflow-wrap: anywhere; }
+h1 { overflow-wrap: anywhere; }
 header .who form { display: contents; }
 .narrow { max-width: 520px; }
 .stack { display: grid; gap: 14px; }

@@ -6,14 +6,15 @@ import { type Issued, call, errorsOf } from "@/lib/api";
 import { getI18n } from "@/lib/lang";
 
 // The initial password goes back to the admin's browser once, to be handed to the member. It is not stored in readable form
-export type IssueState = State & { issued?: Issued };
+export type IssueState = State & { issued?: Issued; values?: { login: string; display_name: string; role: string } };
 
 const json = (method: string, body?: object): RequestInit => ({ method, ...(body && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
 
 export async function addMember(_: IssueState, form: FormData): Promise<IssueState> {
   const text = (k: string) => String(form.get(k) ?? "").trim();
-  const res = await call("/api/members", json("POST", { login: text("login"), display_name: text("display_name"), role: text("role") }));
-  if (!res.ok) return { errors: await errorsOf(res) };
+  const values = { login: text("login"), display_name: text("display_name"), role: text("role") };
+  const res = await call("/api/members", json("POST", values));
+  if (!res.ok) return { errors: await errorsOf(res), values }; // React clears a form after its action: give back what was typed
   revalidatePath("/members");
   return { issued: await res.json() };
 }

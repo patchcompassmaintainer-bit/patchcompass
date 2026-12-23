@@ -1,7 +1,7 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { callApi, who } from "./api";
+import { callApi, signInAgain, who } from "./api";
 
 export type Role = "viewer" | "editor" | "admin";
 export type Me = { login: string; display_name: string; role: Role; must_change: boolean; mode: "local" | "iap" };
@@ -24,6 +24,8 @@ export const can = (s: MeState, role: Role) => !!s.me && !s.me.must_change && RA
 /** For pages only some roles may open (the API refuses the data too) */
 export async function requireRole(role: Role): Promise<Me> {
   const s = await getMe();
+  if (!s.me && s.reason === "login") await signInAgain(); // Not "Not found" when the session has merely ended
+  if (!s.me && s.reason === "error") throw new Error(s.message ?? "API unreachable");
   if (!can(s, role) || !s.me) notFound();
   return s.me;
 }

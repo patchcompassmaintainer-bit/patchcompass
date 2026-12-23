@@ -23,7 +23,7 @@ export default async function Account() {
         <dt>{m.role}</dt><dd>{t.roles[me.role]}<div className="muted">{t.roleHelp[me.role]}</div></dd>
       </dl>
       {me.mode === "local"
-        ? <><h2>{m.change}</h2><PasswordForm first={me.must_change} min={MIN_PASSWORD} /></>
+        ? <><h2>{m.change}</h2><PasswordForm first={me.must_change} min={MIN_PASSWORD} login={me.login} /></>
         : <p className="muted">{m.iap}</p>}
     </div>
   );
