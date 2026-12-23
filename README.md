@@ -5,7 +5,7 @@
 **Which version should we move to, which vulnerabilities will that remove, and what will be left?** PatchCompass is a self-hosted dashboard that answers this, with evidence, for the middleware on your Linux servers (nginx, PostgreSQL, Tomcat and others).
 
 > [!NOTE]
-> This is an early-stage MVP.
+> This project is at an early stage of development.
 
 ## Features
 
