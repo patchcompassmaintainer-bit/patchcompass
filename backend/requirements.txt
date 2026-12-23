@@ -6,4 +6,4 @@ PyYAML>=6,<7
 defusedxml>=0.7,<1
 python-multipart>=0.0.18,<1
 mcp>=2.4,<3
-packaging>=24,<27
+packaging>=26.4,<27
