@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import apps, i18n, lookup, members, plan, sbom
+from . import __version__, apps, i18n, lookup, members, plan, sbom
 from .config import settings
 from .db import audit, pool, startup
 from .distro import OS_KEYS
@@ -109,7 +109,7 @@ PRIORITY_ORDER = "array_position(ARRAY['critical','high','medium','low'], f.prio
 def healthz():
     with pool.connection() as conn:
         conn.execute("SELECT 1")
-    return {"ok": True}
+    return {"ok": True, "version": __version__}
 
 
 @app.get("/api/dashboard", dependencies=auth)

@@ -24,7 +24,7 @@ export default async function Home() {
       </div>
       <SyncStatus sync={d.sync} names={SOURCE} />
       {edit && <SearchForm />}
-      {d.inventory.installations === 0 && <div className="notice">{rich(m.noAssets, { link: <Link href="/assets">{m.register}</Link> })}</div>}
+      {d.inventory.installations === 0 && <div className="notice">{rich(m.noAssets, { link: edit ? <Link href="/assets">{m.register}</Link> : m.register })}</div>}
       {d.unsynced.length > 0 && <div className="notice">{m.unsynced(d.unsynced.join(", "))}</div>}
       {failed.length > 0 && <div className="notice error">{m.sourcesFailed(failed.map((s) => SOURCE[s.source] ?? s.source).join(", "))}</div>}
 

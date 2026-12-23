@@ -35,7 +35,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
               ? <div role="alert" className="notice error"><strong>{t.auth.notMember}</strong><div>{s.message}</div></div>
               : children}
           </main>
-          <footer>{t.footer}</footer>
+          <footer>{t.footer}<div>PatchCompass v{process.env.APP_VERSION}</div></footer>
         </I18nProvider>
       </body>
     </html>

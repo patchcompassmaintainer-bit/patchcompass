@@ -2,7 +2,9 @@ import time
 
 import httpx
 
-USER_AGENT = "patchcompass/0.1"
+from .. import __version__
+
+USER_AGENT = f"patchcompass/{__version__}"
 
 
 def client() -> httpx.Client:

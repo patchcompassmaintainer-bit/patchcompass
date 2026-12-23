@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clientIp, crossSite, isHttps } from "./request.ts";
+import { clientIp, contentSecurityPolicy, crossSite, isHttps } from "./request.ts";
 
 const h = (o: Record<string, string>) => new Headers(o);
 
@@ -30,4 +30,12 @@ test("isHttps: from the URL, the proxy header or PUBLIC_URL", () => {
   assert.equal(isHttps(h({}), new URL("https://x/")), true);
   assert.equal(isHttps(h({ "x-forwarded-proto": "https" }), new URL("http://x/")), true);
   assert.equal(isHttps(h({}), new URL("http://x/"), "https://pc.example"), true);
+});
+test("contentSecurityPolicy: scripts need the nonce; eval only in development", () => {
+  const csp = contentSecurityPolicy("abc123");
+  assert.match(csp, /script-src 'self' 'nonce-abc123' 'strict-dynamic';/);
+  assert.equal(/script-src[^;]*unsafe-(inline|eval)/.test(csp), false);
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(contentSecurityPolicy("x", true), /script-src[^;]*'unsafe-eval'/);
 });
