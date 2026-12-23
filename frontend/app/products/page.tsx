@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { type Product, get } from "@/lib/api";
 import { getI18n } from "@/lib/lang";
+import { can, getMe } from "@/lib/me";
 import { rich } from "@/lib/rich";
 import { RemoveProduct } from "./remove";
 
@@ -12,7 +13,8 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 export default async function Products({ searchParams }: Props) {
   const view = (await searchParams).view;
-  const [all, { t, date, dateTime }] = await Promise.all([get<Product[]>("/api/products"), getI18n()]);
+  const [all, { t, date, dateTime }, s] = await Promise.all([get<Product[]>("/api/products"), getI18n(), getMe()]);
+  const admin = can(s, "admin");
   const m = t.products, c = t.common;
   const label = { all: c.all, catalog: m.catalog, user: m.user };
   const fetched = (p: Product) =>
@@ -61,7 +63,7 @@ export default async function Products({ searchParams }: Props) {
                   <td>{p.latest ?? "—"}</td><td className="num">{p.installations}</td>
                   <td className="num">{p.nvd_synced_at ? p.known_cves : "—"}</td>
                   <td className="nowrap">{date(p.created_at)}</td><td className="nowrap">{fetched(p)}</td>
-                  <td>{p.installations ? <span className="muted">{m.inUse}</span> : <RemoveProduct slug={p.slug} name={p.name} />}</td>
+                  <td>{p.installations ? <span className="muted">{m.inUse}</span> : admin && <RemoveProduct slug={p.slug} name={p.name} />}</td>
                 </tr>
               ))}</tbody>
             </table></div>

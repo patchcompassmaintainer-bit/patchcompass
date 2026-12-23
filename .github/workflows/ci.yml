@@ -20,8 +20,14 @@ jobs:
       - name: Check authentication
         run: |
           . ./.env
-          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/)" = 401
-          curl -sf -u "$BASIC_AUTH_USER:$BASIC_AUTH_PASSWORD" localhost:3000/ > /dev/null
+          # Not signed in: sent to the sign-in page. A wrong password is refused, the first admin from .env gets in
+          curl -s -o /dev/null -w '%{redirect_url}' localhost:3000/ | grep -q '/login$'
+          curl -s -o /dev/null -w '%{redirect_url}' --data-urlencode "login=$BASIC_AUTH_USER" --data-urlencode password=wrong \
+            localhost:3000/auth/login | grep -q 'error=failed'
+          curl -sf -c jar --data-urlencode "login=$BASIC_AUTH_USER" --data-urlencode "password=$BASIC_AUTH_PASSWORD" localhost:3000/auth/login > /dev/null
+          grep -q pc_session jar
+          curl -sf -b jar localhost:3000/ > /dev/null
+          curl -sf -b jar localhost:3000/members > /dev/null
   terraform:
     runs-on: ubuntu-latest
     steps:

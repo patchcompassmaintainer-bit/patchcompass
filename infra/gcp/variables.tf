@@ -12,6 +12,11 @@ variable "allowed_members" {
   type        = list(string)
 }
 
+variable "admin_email" {
+  description = "Google account of the first PatchCompass administrator. They add the other members on the Members page"
+  type        = string
+}
+
 variable "image_tag" {
   description = "Tag of the images to deploy (such as a commit SHA)"
   type        = string

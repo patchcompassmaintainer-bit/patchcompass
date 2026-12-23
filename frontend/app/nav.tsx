@@ -15,12 +15,12 @@ const TABS: [href: string, label: keyof Messages["nav"], also: string[]][] = [
 ];
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
-export function Nav() {
+export function Nav({ admin }: { admin: boolean }) {
   const path = usePathname();
   const { t } = useI18n();
   return (
     <nav aria-label={t.nav.label}>
-      {TABS.map(([href, label, also]) => {
+      {[...TABS, ...(admin ? [["/members", "members", []] as (typeof TABS)[number]] : [])].map(([href, label, also]) => {
         const current = [href, ...also].some((b) => under(path, b));
         return <Link key={href} href={href} aria-current={current ? "page" : undefined} className={current ? "current" : undefined}>{t.nav[label]}</Link>;
       })}

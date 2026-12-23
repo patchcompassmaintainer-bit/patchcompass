@@ -1,8 +1,8 @@
 import "server-only";
 import type { Lang } from "./i18n";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
-import { authenticate } from "./auth";
+import { notFound, redirect } from "next/navigation";
+import { authenticate, identity } from "./auth";
 import { getI18n, getLang } from "./lang";
 
 const BASE = process.env.API_URL ?? "http://api:8000";
@@ -19,16 +19,30 @@ async function platformAuth(): Promise<Record<string, string>> {
   return { authorization: `Bearer ${await res.text()}` };
 }
 
-export async function call(path: string, init: RequestInit = {}): Promise<Response> {
-  const lang = await getLang();
-  const auth = await authenticate(await headers(), process.env, lang); // Checked right before data fetching too, in addition to proxy
-  if ("status" in auth) throw new Error(auth.message);
+/** Request to the API without anyone signed in (the sign-in endpoint itself) */
+export async function callApi(path: string, init: RequestInit = {}, who: Record<string, string> = {}): Promise<Response> {
   return fetch(BASE + path, {
     ...init,
     cache: "no-store",
     // The API returns text in the Accept-Language language
-    headers: { ...init.headers, ...(await platformAuth()), "x-api-token": process.env.API_TOKEN ?? "", "x-actor": encodeURIComponent(auth.user), "accept-language": lang },
+    headers: { ...init.headers, ...(await platformAuth()), "x-api-token": process.env.API_TOKEN ?? "", ...who, "accept-language": await getLang() },
   });
+}
+
+/** Who is asking, for the API: the session cookie (local) or the IAP-verified email. Checked here too, in addition to proxy */
+export async function who(): Promise<Record<string, string>> {
+  const auth = await authenticate(await headers(), process.env, await getLang());
+  if ("status" in auth) throw new Error(auth.message);
+  return identity(auth);
+}
+
+/** Request on behalf of the signed-in member. Sends them to sign in, or to set a new password, when the API asks */
+export async function call(path: string, init: RequestInit = {}): Promise<Response> {
+  const res = await callApi(path, init, await who());
+  const reason = res.headers.get("x-auth");
+  if (res.status === 401 && reason === "login") redirect("/login");
+  if (res.status === 403 && reason === "password") redirect("/account");
+  return res;
 }
 
 // Only for the automated collection endpoint, which bypasses user auth. The API verifies the token
@@ -137,3 +151,8 @@ export type ApplicationDetail = Application & {
   findings: AppFinding[]; withdrawn: string[]; unchecked: { purl: string; unsupported: boolean }[];
   upgrades: { ecosystem: string; name: string; version: string; direct: boolean | null; upgrade: string | null; upgrade_note: string; findings: number; priority: Priority }[];
 };
+export type Member = {
+  id: number; login: string; display_name: string; role: "viewer" | "editor" | "admin"; temporary_until: string | null; disabled_at: string | null;
+  created_at: string; updated_at: string; last_login_at: string | null; created_by: string;
+};
+export type Issued = { member: Member; password: string | null; expires_at: string | null };

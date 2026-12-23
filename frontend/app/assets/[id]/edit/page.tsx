@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { type Asset, get } from "@/lib/api";
 import { getI18n } from "@/lib/lang";
+import { requireRole } from "@/lib/me";
 import { EditForm } from "../../forms";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,7 @@ export const generateMetadata = async () => ({ title: (await getI18n()).t.assets
 
 // Edit a registered installation (asset x product). id is the installation id
 export default async function EditInstallation({ params }: { params: Promise<{ id: string }> }) {
+  await requireRole("editor");
   const id = Number((await params).id);
   const [assets, { t }] = await Promise.all([get<Asset[]>("/api/assets"), getI18n()]);
   const m = t.assets;

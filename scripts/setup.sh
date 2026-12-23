@@ -15,4 +15,4 @@ sed -e "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$db/" \
     -e "s/^API_TOKEN=$/API_TOKEN=$api/" \
     -e "s/^INGEST_SECRET=$/INGEST_SECRET=$ingest/" \
     -e "s/^BASIC_AUTH_PASSWORD=$/BASIC_AUTH_PASSWORD=$basic/" .env.example > .env
-echo "Created .env. Your login details are BASIC_AUTH_USER and BASIC_AUTH_PASSWORD in it."
+echo "Created .env. Sign in as the first administrator with BASIC_AUTH_USER and BASIC_AUTH_PASSWORD from it, then add members on the Members page."

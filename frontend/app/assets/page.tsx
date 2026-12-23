@@ -6,6 +6,8 @@ import { type Asset, type Product, get } from "@/lib/api";
 import { installName } from "@/lib/i18n";
 import { KindHelp } from "@/lib/help";
 import { getI18n } from "@/lib/lang";
+import { can, getMe } from "@/lib/me";
+import { ViewOnly } from "@/lib/perm";
 import { rich } from "@/lib/rich";
 import { osName } from "@/lib/os";
 import { Counts, Pager, paginate } from "@/lib/ui";
@@ -14,7 +16,8 @@ export const dynamic = "force-dynamic";
 export const generateMetadata = async () => ({ title: (await getI18n()).t.assets.title });
 
 export default async function Assets({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [assets, products, { t, dateTime }] = await Promise.all([get<Asset[]>("/api/assets"), get<Product[]>("/api/products"), getI18n()]);
+  const [assets, products, { t, dateTime }, s] = await Promise.all([get<Asset[]>("/api/assets"), get<Product[]>("/api/products"), getI18n(), getMe()]);
+  const edit = can(s, "editor");
   const m = t.assets, c = t.common;
   const options = products.map(({ slug, name, library }) => ({ slug, name, library })).sort((a, b) => a.name.localeCompare(b.name));
   const sp = await searchParams;
@@ -26,8 +29,12 @@ export default async function Assets({ searchParams }: { searchParams: Promise<R
     <>
       <h1>{m.title}<KindHelp id="kind-help" /></h1>
       <p className="muted">{rich(t.kind.assetsIntro, { link: <Link href="/applications">{t.kind.toApps}</Link> })}</p>
-      <h2 id="add">{m.addOne}</h2><AddForm key={`${product}/${version}`} products={options} product={product} version={version} />
-      <h2>{m.addCsv}</h2><ImportForm />
+      {edit ? (
+        <>
+          <h2 id="add">{m.addOne}</h2><AddForm key={`${product}/${version}`} products={options} product={product} version={version} />
+          <h2>{m.addCsv}</h2><ImportForm />
+        </>
+      ) : <ViewOnly />}
       <h2>{m.registered(assets.length)}</h2>
       {assets.length > 0 && <Pager path="/assets" {...view} />}
       {view.items.length > 0 && (
@@ -41,8 +48,8 @@ export default async function Assets({ searchParams }: { searchParams: Promise<R
                 {i.version_warning && <VersionWarning slug={i.slug} product={i.product} version={i.version} latest={i.version_warning} from="asset" />}</td>
               <td>{i.latest ?? "—"} {i.is_eol && <span className="tag critical">{m.eol}</span>}</td>
               <td className="num">{i.synced ? <Counts slug={i.slug} asset={a.name} affected={i.affected} unknown={i.unknown} /> : c.pending}</td>
-              <td className="nowrap"><Link href={`/assets/${i.id}/edit`} aria-label={m.editLabel(a.name, i.product)}>{m.edit}</Link>{" "}
-                <form action={removeInstallation.bind(null, i.id)} style={{ display: "inline" }}><button className="link" aria-label={m.deleteLabel(a.name, i.product)}>{c.delete}</button></form></td>
+              <td className="nowrap">{edit && <><Link href={`/assets/${i.id}/edit`} aria-label={m.editLabel(a.name, i.product)}>{m.edit}</Link>{" "}
+                <form action={removeInstallation.bind(null, i.id)} style={{ display: "inline" }}><button className="link" aria-label={m.deleteLabel(a.name, i.product)}>{c.delete}</button></form></>}</td>
             </tr>
           )))}</tbody>
         </table></div>

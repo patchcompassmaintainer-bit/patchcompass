@@ -1,5 +1,18 @@
 name: patchcompass
 
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql://patchcompass:${POSTGRES_PASSWORD:?create .env first (scripts/setup.sh)}@db:5432/patchcompass
+  API_TOKEN: ${API_TOKEN:?create .env first (scripts/setup.sh)}
+  AUTH_MODE: ${AUTH_MODE:-local}
+  INGEST_SECRET: ${INGEST_SECRET:-}
+  NVD_API_KEY: ${NVD_API_KEY:-}
+  SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+  APP_LANGUAGE: ${APP_LANGUAGE:-en}
+  SLA_CRITICAL_DAYS: ${SLA_CRITICAL_DAYS:-3}
+  SLA_HIGH_DAYS: ${SLA_HIGH_DAYS:-7}
+  SLA_MEDIUM_DAYS: ${SLA_MEDIUM_DAYS:-30}
+
 x-backend: &backend
   build: {context: ./backend, target: runtime}
   image: patchcompass-backend
@@ -8,17 +21,7 @@ x-backend: &backend
   tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
-  environment:
-    DATABASE_URL: postgresql://patchcompass:${POSTGRES_PASSWORD:?create .env first (scripts/setup.sh)}@db:5432/patchcompass
-    API_TOKEN: ${API_TOKEN:?create .env first (scripts/setup.sh)}
-    INGEST_SECRET: ${INGEST_SECRET:-}
-    NVD_API_KEY: ${NVD_API_KEY:-}
-    SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
-    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
-    APP_LANGUAGE: ${APP_LANGUAGE:-en}
-    SLA_CRITICAL_DAYS: ${SLA_CRITICAL_DAYS:-3}
-    SLA_HIGH_DAYS: ${SLA_HIGH_DAYS:-7}
-    SLA_MEDIUM_DAYS: ${SLA_MEDIUM_DAYS:-30}
+  environment: *backend-env
   volumes: ["./backend/catalog:/srv/catalog:ro"]
 
 services:
@@ -38,6 +41,11 @@ services:
 
   api:
     <<: *backend
+    environment:
+      <<: *backend-env
+      # The first administrator, created only while there are no members. Sign in with these and add the others on Members
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:-admin}
+      BASIC_AUTH_PASSWORD: ${BASIC_AUTH_PASSWORD:?create .env first (scripts/setup.sh)}
     depends_on: {db: {condition: service_healthy}}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz', timeout=3)"]
@@ -60,9 +68,8 @@ services:
     environment:
       API_URL: http://api:8000
       API_TOKEN: ${API_TOKEN}
-      AUTH_MODE: basic
-      BASIC_AUTH_USER: ${BASIC_AUTH_USER:-admin}
-      BASIC_AUTH_PASSWORD: ${BASIC_AUTH_PASSWORD:?create .env first (scripts/setup.sh)}
+      AUTH_MODE: ${AUTH_MODE:-local}
+      PUBLIC_URL: ${PUBLIC_URL:-}
       TZ: ${TZ:-Asia/Tokyo}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]

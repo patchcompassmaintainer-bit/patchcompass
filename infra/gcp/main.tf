@@ -157,6 +157,14 @@ resource "google_cloud_run_v2_service" "api" {
     }
     containers {
       image = "${local.registry}/backend:${var.image_tag}"
+      env {
+        name  = "AUTH_MODE"
+        value = "iap"
+      }
+      env {
+        name  = "ADMIN_EMAIL"
+        value = var.admin_email
+      }
       dynamic "env" {
         for_each = local.backend_env
         content {

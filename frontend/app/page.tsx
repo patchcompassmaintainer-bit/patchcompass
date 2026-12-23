@@ -4,6 +4,7 @@ import { DueHelp } from "@/lib/help";
 import { SearchForm } from "./lookup/forms";
 import { type Dashboard, type Page, get } from "@/lib/api";
 import { getI18n } from "@/lib/lang";
+import { can, getMe } from "@/lib/me";
 import { osName } from "@/lib/os";
 import { rich } from "@/lib/rich";
 import { External, FindingsTable, PRIORITIES } from "@/lib/ui";
@@ -11,17 +12,18 @@ import { External, FindingsTable, PRIORITIES } from "@/lib/ui";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [d, top, { t, date, dateTime }] = await Promise.all([get<Dashboard>("/api/dashboard"), get<Page>("/api/findings?size=10"), getI18n()]);
+  const [d, top, { t, date, dateTime }, s] = await Promise.all([get<Dashboard>("/api/dashboard"), get<Page>("/api/findings?size=10"), getI18n(), getMe()]);
+  const edit = can(s, "editor");
   const m = t.dashboard, SOURCE = m.sources;
   const failed = d.sources.filter((s) => s.ok === false);
   return (
     <>
       <div className="row between">
         <h1>{m.title}</h1>
-        <SyncButton active={d.sync.state === "queued" || d.sync.state === "running"} />
+        {edit && <SyncButton active={d.sync.state === "queued" || d.sync.state === "running"} />}
       </div>
       <SyncStatus sync={d.sync} names={SOURCE} />
-      <SearchForm />
+      {edit && <SearchForm />}
       {d.inventory.installations === 0 && <div className="notice">{rich(m.noAssets, { link: <Link href="/assets">{m.register}</Link> })}</div>}
       {d.unsynced.length > 0 && <div className="notice">{m.unsynced(d.unsynced.join(", "))}</div>}
       {failed.length > 0 && <div className="notice error">{m.sourcesFailed(failed.map((s) => SOURCE[s.source] ?? s.source).join(", "))}</div>}

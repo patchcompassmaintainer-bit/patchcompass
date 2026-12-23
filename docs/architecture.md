@@ -22,7 +22,7 @@
 
 - The **worker** fetches data on a schedule, matches it and sends notifications. It runs either as a daemon (`python -m app.worker`) or once (`--once`); the latter is for cron and Cloud Run Jobs.
 - The **api** is internal only. It rejects requests without `API_TOKEN` and does not publish a port on the host.
-- Only the **web** faces users. Authentication is selected with `AUTH_MODE`. The exception is `/ingest`, the endpoint for automatic reports, which authenticates with a per-asset token.
+- Only the **web** faces users. Sign-in is selected with `AUTH_MODE`: `local` (members with an ID and password, the default) or `iap`. The web only tells the api who is asking (the session cookie, or the email verified by IAP); the api decides the member and role on every request (`backend/app/members.py`) and refuses what the role does not allow. The exception is `/ingest`, the endpoint for automatic reports, which authenticates with a per-asset token.
 - The **MCP server** (`backend/app/mcp_server.py`) is started inside the api container by `scripts/mcp.sh`. It uses only standard input and output and connects to the database read-only. Its aggregates call the same functions as the API.
 - **Product lookup**: the api records the request in the database and the worker queries outside services. See [below](#product-lookup-backendapplookuppy).
 - There is no queue or search engine; everything is kept in PostgreSQL. Advisory locks prevent concurrent runs.

@@ -3,6 +3,7 @@ import { type Vulnerability, get } from "@/lib/api";
 import { TriageForm } from "./triage";
 import { DueHelp } from "@/lib/help";
 import { getI18n } from "@/lib/lang";
+import { can, getMe } from "@/lib/me";
 import { External, FindingsTable } from "@/lib/ui";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function VulnerabilityPage({ params }: Props) {
-  const [v, { t, date }] = await Promise.all([get<Vulnerability>(`/api/vulnerabilities/${encodeURIComponent((await params).cve)}`), getI18n()]);
+  const [v, { t, date }, s] = await Promise.all([get<Vulnerability>(`/api/vulnerabilities/${encodeURIComponent((await params).cve)}`), getI18n(), getMe()]);
   const m = t.vuln, c = t.common;
   const refs = [...v.refs].sort((a, b) => Number(b.tags.some((t) => /Advisory|Patch/.test(t))) - Number(a.tags.some((t) => /Advisory|Patch/.test(t))));
   const sep = c.list;
@@ -35,7 +36,7 @@ export default async function VulnerabilityPage({ params }: Props) {
       <h2>{m.affectedAssets}</h2>
       {v.findings.length ? <FindingsTable items={v.findings} showCve={false} dueHelp={<DueHelp id="due-help" />} /> : <p className="muted">{c.noMatches}</p>}
       {v.unknown.length > 0 && <><h2>{m.unknownAssets}</h2><FindingsTable items={v.unknown} showCve={false} dueHelp={<DueHelp id="due-help-unknown" />} /></>}
-      {v.findings.length + v.unknown.length > 0 && <><h2>{m.record}</h2><TriageForm items={[...v.findings, ...v.unknown].map(({ id, asset, product, version, triage }) => ({ id, label: `${asset} / ${product} ${version}`, accepted: triage === "accepted" }))} /></>}
+      {can(s, "editor") && v.findings.length + v.unknown.length > 0 && <><h2>{m.record}</h2><TriageForm items={[...v.findings, ...v.unknown].map(({ id, asset, product, version, triage }) => ({ id, label: `${asset} / ${product} ${version}`, accepted: triage === "accepted" }))} /></>}
       <h2>{m.references}</h2>
       <ul className="plain panel">{refs.slice(0, 20).map((r) => <li key={r.url}><External href={r.url}>{r.url}</External> <span className="muted">{r.tags.join(", ")}</span></li>)}</ul>
     </>

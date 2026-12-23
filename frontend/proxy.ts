@@ -2,16 +2,20 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authenticate } from "@/lib/auth";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
 
+// Pages open without signing in: the sign-in page and its form endpoint
+const OPEN = new Set(["/login", "/auth/login"]);
+
 export async function proxy(req: NextRequest) {
   const result = await authenticate(req.headers, process.env, parseLang(req.cookies.get(LANG_COOKIE)?.value));
   if ("status" in result) {
-    return new NextResponse(result.message, {
-      status: result.status,
-      headers: {
-        "content-type": "text/plain; charset=utf-8",
-        ...(result.status === 401 ? { "www-authenticate": 'Basic realm="PatchCompass", charset="UTF-8"' } : {}),
-      },
-    });
+    return new NextResponse(result.message, { status: result.status, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  if (result.mode === "local" && !result.session && !OPEN.has(req.nextUrl.pathname)) {
+    // Whether the session is still valid is checked by the API on every request; this only sends newcomers to the sign-in page
+    if (req.method !== "GET" && req.method !== "HEAD") return new NextResponse(null, { status: 401 });
+    const to = new URL("/login", req.url);
+    if (req.nextUrl.pathname !== "/") to.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search);
+    return NextResponse.redirect(to, 303);
   }
   return NextResponse.next();
 }

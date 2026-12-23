@@ -2,6 +2,7 @@ import Link from "next/link";
 import { VersionWarning } from "@/lib/version-warning";
 import { type Lookup, type LookupItem, type Plan, get } from "@/lib/api";
 import { getI18n } from "@/lib/lang";
+import { can, getMe } from "@/lib/me";
 import { Breakdown, CandidatesTable, TONE } from "@/lib/plan";
 import { rich } from "@/lib/rich";
 import { PriorityTag, ReleasesTable, Summary } from "@/lib/ui";
@@ -55,8 +56,8 @@ export default async function LookupResult({ params, searchParams }: Props) {
   const { slug } = await params;
   const sp = await searchParams;
   const version = typeof sp.version === "string" ? sp.version.trim().slice(0, 64) : "";
-  const [d, { t, date, dateTime }] = await Promise.all([
-    get<Lookup>(`/api/lookup/${encodeURIComponent(slug)}${version && `?version=${encodeURIComponent(version)}`}`), getI18n(),
+  const [d, { t, date, dateTime }, s] = await Promise.all([
+    get<Lookup>(`/api/lookup/${encodeURIComponent(slug)}${version && `?version=${encodeURIComponent(version)}`}`), getI18n(), getMe(),
   ]);
   const m = t.lookup;
   const p = d.plan;
@@ -73,7 +74,7 @@ export default async function LookupResult({ params, searchParams }: Props) {
       {d.state === "fetching" && <Waiting key={slug} message={m.fetching(hasData)} />}
       {d.state === "failed" && <div role="alert" className="notice error">{m.fetchFailed(d.error ?? "", hasData)}</div>}
       {d.state === "none" && <div className="notice">{m.notFetched}</div>}
-      {d.state !== "fetching" && (d.state !== "ready" || stale) && <RefreshForm slug={slug} version={version} label={d.state === "failed" ? m.retry : stale ? m.refresh : m.fetch} />}
+      {can(s, "editor") && d.state !== "fetching" && (d.state !== "ready" || stale) && <RefreshForm slug={slug} version={version} label={d.state === "failed" ? m.retry : stale ? m.refresh : m.fetch} />}
       {version && !d.version_ok && <div className="notice">{m.badVersion(version)}</div>}
       {version && d.version_warning && <VersionWarning slug={slug} product={d.name} version={version} latest={d.version_warning} from="lookup" />}
 

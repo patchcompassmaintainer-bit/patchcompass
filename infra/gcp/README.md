@@ -28,6 +28,7 @@ terraform apply
 ```
 
 - Open the `url` shown, with an account included in `allowed_members`.
+- IAP decides who can reach the dashboard; PatchCompass decides what each person can do. `admin_email` becomes the first administrator, who adds the other members and their roles on **Members**. People allowed by IAP but not added as members see a message asking them to contact an administrator.
 - To upgrade, push images with a new tag, change `image_tag` and run `terraform apply`.
 - The worker starts every 15 minutes. "Refresh now" in the UI runs at its next start.
 - **The state contains the database password and other secrets in plain text.** For team use, configure a GCS backend with restricted access.

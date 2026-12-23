@@ -1,0 +1,22 @@
+"use client";
+import { useActionState } from "react";
+import { useI18n } from "../i18n-client";
+import { Result } from "../result";
+import { changePassword } from "./actions";
+
+export function PasswordForm({ first, min }: { first: boolean; min: number }) {
+  const [state, action, pending] = useActionState(changePassword.bind(null, first), {});
+  const { t } = useI18n();
+  const m = t.account;
+  return (
+    <form action={action} className="panel stack">
+      <Result state={state} />
+      {/* Lets password managers save the new password under the right ID */}
+      <label>{first ? m.currentInitial : m.current}<input type="password" name="current" required maxLength={128} autoComplete="current-password" autoFocus={first} /></label>
+      <label>{m.new}<input type="password" name="new" required minLength={min} maxLength={128} autoComplete="new-password" aria-describedby="pw-hint" /></label>
+      <label>{m.confirm}<input type="password" name="confirm" required minLength={min} maxLength={128} autoComplete="new-password" /></label>
+      <p id="pw-hint" className="muted" style={{ margin: 0 }}>{m.hint(min)}</p>
+      <div><button className="primary" disabled={pending}>{pending ? m.saving : m.save}</button></div>
+    </form>
+  );
+}

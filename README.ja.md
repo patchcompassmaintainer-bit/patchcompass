@@ -56,10 +56,10 @@ git clone https://github.com/patchcompassmaintainer-bit/patchcompass.git
 cd patchcompass
 ./scripts/setup.sh            # 乱数のパスワードを入れた .env を作成
 docker compose up -d --build
-grep BASIC_AUTH .env          # ログイン情報を確認
+grep BASIC_AUTH .env          # 最初の管理者のログイン情報
 ```
 
-<http://localhost:3000> を開き、「資産」 (Assets) で `examples/assets.csv` を取り込むと試せます。脆弱性情報の初回取得は、製品1つにつき15秒から1分ほどかかります。
+<http://localhost:3000> を開き、`BASIC_AUTH_USER` と `BASIC_AUTH_PASSWORD` でログインします。「資産」 (Assets) で `examples/assets.csv` を取り込むと試せます。脆弱性情報の初回取得は、製品1つにつき15秒から1分ほどかかります。
 
 macOS の Colima など一部の環境では、ホームディレクトリ以下に置かないと設定ファイルをマウントできません。
 
@@ -124,6 +124,26 @@ ssh web-01 sh -s < scripts/collect.sh > web-01.csv
 
 CVE のページで、資産ごとに「対応中」または「見送り」を記録できます。見送りには理由と期限が必要で、その間は件数・一覧・通知から外れます。期限が来る、優先度が上がる、修正版が公開される、のいずれかで自動的に一覧へ戻ります。
 
+## メンバーとロール
+
+利用者はそれぞれ自分の ID とパスワードでログインします。最初の管理者は `.env` の `BASIC_AUTH_USER` と `BASIC_AUTH_PASSWORD` から作られます。作られるのはメンバーが1人もいないときだけで、あとで `.env` を変えても既存のメンバーは変わりません。
+
+| ロール | できること |
+|---|---|
+| 閲覧者 | すべての画面を見る |
+| 担当者 | 加えて、資産・アプリ・製品の登録と変更、判断の記録、データの更新 |
+| 管理者 | 加えて、製品の削除とメンバーの管理 |
+
+メンバーを追加するときは、管理者が **メンバー** 画面で ID、表示名、ロールを入力し、画面に表示される案内文を本人に送ります。案内文には、URL、ID、7日間有効な初期パスワードが入っています。本人は初回ログイン時に自分のパスワード (12文字以上) を設定します。初期パスワードは一度しか表示されません。パスワードを忘れたときや期限が切れたときは、管理者がメンバーのページで初期パスワードを再発行します。
+
+- ログインを止めるときは、メンバーを無効にします。ログイン中の画面からもすぐにログアウトされます。無効にしたメンバーは削除できます。監査ログには名前が残ります。
+- 管理者は自分自身のロールと状態を変更できないため、有効な管理者が必ず1人以上残ります。
+- 15分以内に10回ログインに失敗すると、その ID は15分間ロックされます。
+- ログイン状態は、12時間操作がないか、最長7日で切れます。
+- サーバーからの自動送信 (`/ingest`) と MCP サーバーはメンバーを使わず、これまでどおり動きます。
+
+`AUTH_MODE=iap` (Google Cloud) では、Google アカウントでログインし、メールアドレスでメンバーを登録します。[infra/gcp](infra/gcp/README.ja.md) を参照してください。
+
 ## Claude から使う (MCP)
 
 PatchCompass を動かしている端末で、次を実行します。
@@ -162,11 +182,13 @@ claude mcp add --scope user patchcompass -- "$PWD/scripts/mcp.sh"
 location / {
   proxy_pass http://127.0.0.1:3000;
   proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header X-Forwarded-For $remote_addr;
   client_max_body_size 3m;
 }
 ```
 
-標準の認証は共有パスワード1組で、失敗回数の制限はありません。必要ならプロキシ側で制限や SSO を追加してください。
+`X-Forwarded-Proto` によってログインの Cookie が HTTPS 専用になり、`X-Forwarded-For` によってログイン失敗のロックが利用者ごとのアドレスを区別できます。`PUBLIC_URL` には利用者が開くアドレスを設定してください。新しいメンバーへの案内文のリンクに使います。
 
 Google Cloud で動かす構成例 (IAP による SSO 付き) は [infra/gcp](infra/gcp/README.ja.md) にあります。
 

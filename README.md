@@ -58,10 +58,10 @@ git clone https://github.com/patchcompassmaintainer-bit/patchcompass.git
 cd patchcompass
 ./scripts/setup.sh            # creates .env with random passwords
 docker compose up -d --build
-grep BASIC_AUTH .env          # login details
+grep BASIC_AUTH .env          # the first administrator
 ```
 
-Open <http://localhost:3000>, go to Assets and import `examples/assets.csv` to try it out. The first fetch of vulnerability data takes about 15 seconds to a minute per product.
+Open <http://localhost:3000> and sign in with `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`. Go to Assets and import `examples/assets.csv` to try it out. The first fetch of vulnerability data takes about 15 seconds to a minute per product.
 
 In some environments, such as Colima on macOS, the configuration files can only be mounted if the repository is under your home directory.
 
@@ -126,6 +126,26 @@ In Applications, name an application and import its list of libraries. Importing
 
 On a CVE page, you can mark each asset as "In progress" or "Risk accepted". Accepting a risk requires a reason and an expiry date; until then, the finding is excluded from counts, lists and notifications. It returns to the list automatically when the expiry date passes, its priority rises, or a fixed version is released.
 
+## Members and roles
+
+Each person signs in with their own ID and password. The first administrator comes from `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD` in `.env`, and is created only while there are no members; changing `.env` later does not change existing members.
+
+| Role | Can do |
+|---|---|
+| Viewer | View every page |
+| Editor | Also register and change assets, applications and products, record decisions, and update the data |
+| Administrator | Also delete products and manage members |
+
+To add someone, an administrator opens **Members**, enters an ID, a display name and a role, and sends the invitation shown on screen to that person. It contains the address, the ID and an initial password that works for 7 days; on first sign-in the person sets their own password (12 characters or more). The initial password is shown only once. If someone forgets their password or it expires, an administrator issues a new initial password on their member page.
+
+- To stop someone signing in, disable them; they are signed out at once. Disabled members can be deleted. Audit logs keep their name.
+- Administrators cannot change their own role or status, so at least one active administrator always remains.
+- After 10 failed sign-ins in 15 minutes, the ID is locked for 15 minutes.
+- Sessions end after 12 hours without use, and after 7 days at most.
+- Automatic reports from servers (`/ingest`) and the MCP server do not use members; they work as before.
+
+With `AUTH_MODE=iap` (Google Cloud), people sign in with their Google account and are added by email address; see [infra/gcp](infra/gcp/README.md).
+
 ## Use it from Claude (MCP)
 
 Run the following on the machine that hosts PatchCompass:
@@ -164,11 +184,13 @@ By default it accepts connections only from this machine. To make it available i
 location / {
   proxy_pass http://127.0.0.1:3000;
   proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header X-Forwarded-For $remote_addr;
   client_max_body_size 3m;
 }
 ```
 
-The built-in authentication is a single shared password with no limit on failed attempts. Add rate limiting or SSO at the proxy if needed.
+`X-Forwarded-Proto` makes the sign-in cookie HTTPS-only, and `X-Forwarded-For` lets the lockout of repeated failed sign-ins see each person's address. Set `PUBLIC_URL` to the address people open, so that invitations to new members link to it.
 
 An example deployment on Google Cloud (with SSO through IAP) is in [infra/gcp](infra/gcp/README.md).
 

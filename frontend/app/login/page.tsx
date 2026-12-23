@@ -1,0 +1,33 @@
+import { redirect } from "next/navigation";
+import { authMode } from "@/lib/auth";
+import { safeBack } from "@/lib/back";
+import { getI18n } from "@/lib/lang";
+import { getMe } from "@/lib/me";
+
+export const dynamic = "force-dynamic";
+export const generateMetadata = async () => ({ title: (await getI18n()).t.auth.title });
+
+export default async function Login({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const next = safeBack(typeof sp.next === "string" ? sp.next : null);
+  if (authMode() !== "local") redirect("/");
+  const s = await getMe();
+  if (s.me) redirect(s.me.must_change ? "/account" : next);
+  const { t } = await getI18n();
+  const m = t.auth;
+  const error = typeof sp.error === "string" ? ({ failed: m.failed, locked: m.locked, expired: m.expired } as Record<string, string>)[sp.error] ?? m.error : null;
+  return (
+    <div className="narrow">
+      <h1>{m.title}</h1>
+      {error && <div role="alert" className="notice error">{error}</div>}
+      {sp.out && !error && <div role="status" className="notice ok">{m.signedOut}</div>}
+      <form method="post" action="/auth/login" className="panel stack">
+        <input type="hidden" name="next" value={next} />
+        <label>{m.login}<input name="login" required maxLength={200} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus /></label>
+        <label>{m.password}<input type="password" name="password" required maxLength={128} autoComplete="current-password" /></label>
+        <button className="primary">{m.submit}</button>
+      </form>
+      <p className="muted">{m.intro} {m.forgot}</p>
+    </div>
+  );
+}

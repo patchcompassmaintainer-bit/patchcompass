@@ -22,7 +22,7 @@
 
 - **worker** が定期取得、照合、通知を行う。常駐 (`python -m app.worker`) と単発 (`--once`) のどちらでも動き、単発は cron や Cloud Run Jobs 向け。
 - **api** は内部専用。`API_TOKEN` がない要求は拒否し、ホストにポートを公開しない。
-- **web** だけが利用者に面する。認証は `AUTH_MODE` で切り替える。例外は自動収集の受け口 `/ingest` で、資産ごとのトークンで認証する。
+- **web** だけが利用者に面する。ログイン方式は `AUTH_MODE` で選ぶ: `local` (ID とパスワードのメンバー、既定) または `iap`。web は誰からの要求か (セッションの Cookie、または IAP が確認したメールアドレス) を api に渡すだけで、メンバーとロールは api が要求ごとに判定し (`backend/app/members.py`)、ロールで許されない操作を拒否する。例外は自動収集の受け口 `/ingest` で、資産ごとのトークンで認証する。
 - **MCP サーバー** (`backend/app/mcp_server.py`) は `scripts/mcp.sh` が api コンテナ内で起動する。標準入出力だけを使い、DB には読み取り専用で接続する。集計は API と同じ関数を呼ぶ。
 - **製品の検索**は、api が依頼を DB に記録し、worker が外部に問い合わせる。詳しくは[下記](#製品の検索-backendapplookuppy)。
 - キューや検索エンジンは置かず、PostgreSQL に集約する。多重起動は advisory lock で防ぐ。

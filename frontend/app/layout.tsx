@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import "./globals.css";
 import { getI18n } from "@/lib/lang";
+import { getMe } from "@/lib/me";
 import { I18nProvider } from "./i18n-client";
 import { LangSwitch } from "./lang-switch";
 import { Nav } from "./nav";
@@ -9,17 +10,30 @@ import { Nav } from "./nav";
 export const metadata: Metadata = { title: { default: "PatchCompass", template: "%s | PatchCompass" }, robots: "noindex" };
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  const { lang, tz, t } = await getI18n();
+  const [{ lang, tz, t }, s] = await Promise.all([getI18n(), getMe()]);
+  const me = s.me;
   return (
     <html lang={lang}>
       <body>
         <I18nProvider lang={lang} tz={tz}>
           <header>
             <Link href="/" className="brand" aria-label={t.nav.brand}>PatchCompass</Link>
-            <Nav />
-            <LangSwitch />
+            {me && !me.must_change && <Nav admin={me.role === "admin"} />}
+            <div className="who">
+              <LangSwitch />
+              {me && (
+                <>
+                  <Link href="/account" title={t.nav.account}>{me.display_name || me.login}<span className="muted"> · {t.roles[me.role]}</span></Link>
+                  {me.mode === "local" && <form method="post" action="/auth/logout"><button className="link">{t.nav.signOut}</button></form>}
+                </>
+              )}
+            </div>
           </header>
-          <main>{children}</main>
+          <main>
+            {!me && s.reason === "member"
+              ? <div role="alert" className="notice error"><strong>{t.auth.notMember}</strong><div>{s.message}</div><div>{t.auth.notMemberNote}</div></div>
+              : children}
+          </main>
           <footer>{t.footer}</footer>
         </I18nProvider>
       </body>

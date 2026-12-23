@@ -14,25 +14,20 @@ JAPANESE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
 
 
 @pytest.fixture(scope="module")
-def client():
-    from fastapi.testclient import TestClient
-
-    from app.main import app
+def client(api):
+    from app.db import pool
     from app.sources.nvd import UPSERT, _row
 
-    with TestClient(app) as c:
-        from app.db import pool
-
-        cve = {"id": "CVE-2099-0001", "published": "2026-01-01T00:00:00", "lastModified": "2026-01-01T00:00:00",
-               "descriptions": [{"lang": "en", "value": "x"}], "references": [{"url": "javascript:alert(1)"}],
-               "metrics": {"cvssMetricV31": [{"cvssData": {"version": "3.1", "baseScore": 9.8, "vectorString": "v"}}]},
-               "configurations": [{"nodes": [{"cpeMatch": [{"vulnerable": True, "versionEndExcluding": "1.30.5",
-                                                           "criteria": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"}]}]}]}
-        with pool.connection() as conn:
-            conn.execute(UPSERT, _row(cve))
-            conn.execute("""INSERT INTO product_vulnerabilities (product_id, cve_id)
-                            SELECT id, 'CVE-2099-0001' FROM products WHERE slug = 'nginx'""")
-        yield c
+    cve = {"id": "CVE-2099-0001", "published": "2026-01-01T00:00:00", "lastModified": "2026-01-01T00:00:00",
+           "descriptions": [{"lang": "en", "value": "x"}], "references": [{"url": "javascript:alert(1)"}],
+           "metrics": {"cvssMetricV31": [{"cvssData": {"version": "3.1", "baseScore": 9.8, "vectorString": "v"}}]},
+           "configurations": [{"nodes": [{"cpeMatch": [{"vulnerable": True, "versionEndExcluding": "1.30.5",
+                                                       "criteria": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"}]}]}]}
+    with pool.connection() as conn:
+        conn.execute(UPSERT, _row(cve))
+        conn.execute("""INSERT INTO product_vulnerabilities (product_id, cve_id)
+                        SELECT id, 'CVE-2099-0001' FROM products WHERE slug = 'nginx'""")
+    yield api
 
 
 def add(client, version="1.30.4", **kw):
@@ -75,7 +70,7 @@ def test_finding_lifecycle(client):
     add(client, version="1.30.4")  # Reverting makes it recur
     assert len(items(client)) == 1
     assert query("SELECT count(*) AS n FROM findings")[0]["n"] == 1
-    assert query("SELECT actor FROM audit_logs LIMIT 1")[0]["actor"] == "tester@example.com"
+    assert query("SELECT actor FROM audit_logs WHERE action = 'installation.upsert' LIMIT 1")[0]["actor"] == "tester@example.com"
 
 
 def test_language(client):

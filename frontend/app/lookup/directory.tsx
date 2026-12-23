@@ -8,7 +8,7 @@ const SIZE = 50;
 type Params = Record<string, string | string[] | undefined>;
 
 // List of products on endoflife.date but not in the catalog. Filter by category and name
-export async function Directory({ sp }: { sp: Params }) {
+export async function Directory({ sp, edit }: { sp: Params; edit: boolean }) {
   const { t, date, dateTime } = await getI18n();
   const m = t.lookup.directory;
   const one = (k: string, max: number) => (typeof sp[k] === "string" ? (sp[k] as string).trim().slice(0, max) : "");
@@ -45,7 +45,7 @@ export async function Directory({ sp }: { sp: Params }) {
                     <td className="nowrap">{e.latest ?? "—"}{e.latest_date && <div className="muted">{date(e.latest_date)}</div>}</td>
                     <td>{e.supported ? m.supported : <span className="muted">{m.ended}</span>}</td>
                     <td className="nowrap">{e.cpes.length ? m.nvdYes : <span className="muted">{m.nvdNo}</span>}</td>
-                    <td className="nowrap">{e.product ? <Link href={`/lookup/${encodeURIComponent(e.product)}`}>{m.open}</Link> : <DirectoryPick name={e.name} label={e.label} />}</td>
+                    <td className="nowrap">{e.product ? <Link href={`/lookup/${encodeURIComponent(e.product)}`}>{m.open}</Link> : edit && <DirectoryPick name={e.name} label={e.label} />}</td>
                   </tr>
                 ))}</tbody>
               </table></div>

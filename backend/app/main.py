@@ -2,20 +2,19 @@ import secrets
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
-from urllib.parse import unquote
 
 from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
-from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import apps, i18n, lookup, plan, sbom
+from . import apps, i18n, lookup, members, plan, sbom
 from .config import settings
 from .db import pool, startup
 from .distro import OS_KEYS
 from .i18n import msg
 from .ingest import IngestError, authorized, ingest
+from .members import audit
 from .service import UnknownProduct, beyond_known, lock_writes, parse_csv, recompute_assets, register
 
 MAX_CSV_BYTES = 2_000_000
@@ -27,6 +26,7 @@ async def lifespan(_: FastAPI):
     if not settings.api_token:
         raise RuntimeError(i18n.t("api.token_required"))
     startup()
+    members.bootstrap()
     yield
     pool.close()
 
@@ -67,15 +67,12 @@ app.add_middleware(Language)
 @app.exception_handler(StarletteHTTPException)
 async def http_error(_, e: StarletteHTTPException) -> Response:
     return Response({"detail": e.detail}, status_code=e.status_code, headers=e.headers)
-auth = [Depends(authorize)]
+token_only = [Depends(authorize)]
+# Every route needs the API token and a signed-in member; writes also check the role (members.editor / members.admin)
+auth = [Depends(authorize), Depends(members.signed_in)]
+app.include_router(members.router, dependencies=token_only)
 
 
-def actor(x_actor: str = Header("unknown")) -> str:
-    return unquote(x_actor)[:200]
-
-
-def audit(conn, who: str, action: str, detail: dict) -> None:
-    conn.execute("INSERT INTO audit_logs (actor, action, detail) VALUES (%s, %s, %s)", (who, action, Jsonb(detail)))
 
 
 # Release cycle the installed version belongs to (longest match)
@@ -262,7 +259,7 @@ def products():
 
 
 @app.delete("/api/products/{slug}", dependencies=auth)
-def delete_product(slug: str, who: str = Depends(actor)):
+def delete_product(slug: str, who: str = Depends(members.admin)):
     """Delete a product added by search. Catalog products and products registered on assets can't be deleted."""
     with pool.connection() as conn:
         lock_writes(conn)
@@ -308,7 +305,7 @@ class LookupChoice(BaseModel):
 
 
 @app.post("/api/lookup", dependencies=auth)
-def lookup_start(body: LookupQuery, who: str = Depends(actor)):
+def lookup_start(body: LookupQuery, who: str = Depends(members.editor)):
     try:
         with pool.connection() as conn:
             audit(conn, who, "lookup", {"q": body.q})
@@ -334,7 +331,7 @@ class DirectoryChoice(BaseModel):
 
 
 @app.post("/api/lookup/directory", dependencies=auth)
-def lookup_from_directory(body: DirectoryChoice, who: str = Depends(actor)):
+def lookup_from_directory(body: DirectoryChoice, who: str = Depends(members.editor)):
     try:
         with pool.connection() as conn:
             out = lookup.from_eol(conn, body.name)
@@ -345,7 +342,7 @@ def lookup_from_directory(body: DirectoryChoice, who: str = Depends(actor)):
 
 
 @app.post("/api/lookup/select", dependencies=auth)
-def lookup_select(body: LookupChoice, who: str = Depends(actor)):
+def lookup_select(body: LookupChoice, who: str = Depends(members.editor)):
     try:
         with pool.connection() as conn:
             slug = lookup.select(conn, body.cpes)
@@ -356,7 +353,7 @@ def lookup_select(body: LookupChoice, who: str = Depends(actor)):
 
 
 @app.post("/api/lookup/{slug}/refresh", dependencies=auth, status_code=202)
-def lookup_refresh(slug: str):
+def lookup_refresh(slug: str, _: str = Depends(members.editor)):
     with pool.connection() as conn:
         if not lookup.refresh(conn, slug):
             raise HTTPException(404, msg("api.product_not_found"))
@@ -389,7 +386,7 @@ def application_detail(app_id: int):
 def upload_application(file: UploadFile = File(), name: str = Form(min_length=1, max_length=200, pattern=TEXT),
                        environment: str = Form("", max_length=100, pattern=TEXT), owner: str = Form("", max_length=200, pattern=TEXT),
                        internet_facing: Literal["", "true", "false"] = Form(""), asset: str = Form("", max_length=200),
-                       who: str = Depends(actor)):
+                       who: str = Depends(members.editor)):
     """Replace components. If any is invalid, register nothing. The worker queries OSV."""
     content = file.file.read(MAX_SBOM_BYTES + 1)
     if len(content) > MAX_SBOM_BYTES:
@@ -411,7 +408,7 @@ def upload_application(file: UploadFile = File(), name: str = Form(min_length=1,
 
 
 @app.delete("/api/applications/{app_id}", dependencies=auth)
-def delete_application(app_id: int, who: str = Depends(actor)):
+def delete_application(app_id: int, who: str = Depends(members.editor)):
     with pool.connection() as conn:
         apps.lock(conn)
         row = conn.execute("DELETE FROM applications WHERE id = %s RETURNING name", (app_id,)).fetchone()
@@ -479,7 +476,7 @@ class Registration(BaseModel):
 
 
 @app.post("/api/installations", dependencies=auth, status_code=201)
-def add_installation(body: Registration, who: str = Depends(actor)):
+def add_installation(body: Registration, who: str = Depends(members.editor)):
     with pool.connection() as conn:
         lock_writes(conn)
         try:
@@ -492,7 +489,7 @@ def add_installation(body: Registration, who: str = Depends(actor)):
 
 
 @app.post("/api/import", dependencies=auth)
-def import_csv(file: UploadFile = File(), who: str = Depends(actor)):
+def import_csv(file: UploadFile = File(), who: str = Depends(members.editor)):
     """Register only if all rows are valid. Assets absent from the CSV are not deleted."""
     content = file.file.read(MAX_CSV_BYTES + 1)
     if len(content) > MAX_CSV_BYTES:
@@ -511,7 +508,7 @@ def import_csv(file: UploadFile = File(), who: str = Depends(actor)):
     return {"imported": len(rows)}
 
 
-@app.post("/api/ingest", dependencies=auth)
+@app.post("/api/ingest", dependencies=token_only)  # Authenticated with the per-asset token, not a member
 def ingest_report(asset: str, content: bytes = Body(media_type="text/csv"), x_ingest_token: str = Header("")):
     if not authorized(asset, x_ingest_token):
         raise HTTPException(403, msg("ingest.token"))
@@ -537,7 +534,7 @@ class Decision(BaseModel):
 
 
 @app.post("/api/decisions", dependencies=auth)
-def decide(body: Decision, who: str = Depends(actor)):
+def decide(body: Decision, who: str = Depends(members.editor)):
     reason = body.reason.strip()
     if body.state == "accepted":
         if not reason:
@@ -576,7 +573,7 @@ class Edit(BaseModel):
 
 
 @app.put("/api/installations/{installation_id}", dependencies=auth)
-def edit_installation(installation_id: int, body: Edit, who: str = Depends(actor)):
+def edit_installation(installation_id: int, body: Edit, who: str = Depends(members.editor)):
     with pool.connection() as conn:
         lock_writes(conn)
         row = conn.execute("""SELECT i.asset_id, a.name FROM installations i JOIN assets a ON a.id = i.asset_id
@@ -597,7 +594,7 @@ def edit_installation(installation_id: int, body: Edit, who: str = Depends(actor
 
 
 @app.delete("/api/installations/{installation_id}", dependencies=auth)
-def delete_installation(installation_id: int, who: str = Depends(actor)):
+def delete_installation(installation_id: int, who: str = Depends(members.editor)):
     with pool.connection() as conn:
         lock_writes(conn)
         row = conn.execute("DELETE FROM installations WHERE id = %s RETURNING asset_id, product_id, version",
@@ -611,7 +608,7 @@ def delete_installation(installation_id: int, who: str = Depends(actor)):
 
 
 @app.post("/api/sync", dependencies=auth, status_code=202)
-def request_sync(who: str = Depends(actor)):
+def request_sync(who: str = Depends(members.editor)):
     with pool.connection() as conn:
         conn.execute("""INSERT INTO sync_requests (requested_at)
                         SELECT now() WHERE NOT EXISTS (SELECT 1 FROM sync_requests WHERE handled_at IS NULL)""")
