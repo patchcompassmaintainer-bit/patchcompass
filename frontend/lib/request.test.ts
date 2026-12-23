@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { clientIp, crossSite, isHttps } from "./request.ts";
+
+const h = (o: Record<string, string>) => new Headers(o);
+
+test("crossSite: only same-origin browser requests and non-browser clients pass", () => {
+  assert.equal(crossSite(h({ "sec-fetch-site": "same-origin" })), false);
+  for (const site of ["cross-site", "same-site", "none"]) assert.equal(crossSite(h({ "sec-fetch-site": site })), true);
+  // Plain HTTP inside a network: no Sec-Fetch-Site, so Origin decides
+  assert.equal(crossSite(h({ origin: "http://pc.intra:3000", host: "pc.intra:3000" })), false);
+  assert.equal(crossSite(h({ origin: "http://evil.example", host: "pc.intra:3000" })), true);
+  assert.equal(crossSite(h({ origin: "null", host: "pc.intra:3000" })), true);
+  assert.equal(crossSite(h({ origin: "https://pc.example", host: "127.0.0.1:3000", "x-forwarded-host": "pc.example" })), false);
+  assert.equal(crossSite(h({})), false); // curl, CI
+});
+test("clientIp: trusts only the entries our own proxies added", () => {
+  const xff = h({ "x-forwarded-for": "6.6.6.6, 203.0.113.7, 10.0.0.2" });
+  assert.equal(clientIp(xff, 0), "");
+  assert.equal(clientIp(xff, 1), "10.0.0.2");
+  assert.equal(clientIp(xff, 2), "203.0.113.7");
+  assert.equal(clientIp(xff, 9), "");
+  assert.equal(clientIp(h({ "x-forwarded-for": "<script>" }), 1), "");
+  assert.equal(clientIp(h({ "x-forwarded-for": "2001:db8::1" }), 1), "2001:db8::1");
+  assert.equal(clientIp(h({}), 1), "");
+});
+test("isHttps: from the URL, the proxy header or PUBLIC_URL", () => {
+  assert.equal(isHttps(h({}), new URL("http://x/")), false);
+  assert.equal(isHttps(h({}), new URL("https://x/")), true);
+  assert.equal(isHttps(h({ "x-forwarded-proto": "https" }), new URL("http://x/")), true);
+  assert.equal(isHttps(h({}), new URL("http://x/"), "https://pc.example"), true);
+});

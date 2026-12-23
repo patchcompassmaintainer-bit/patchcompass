@@ -25,6 +25,8 @@ MAX_SBOM_BYTES = 2_000_000  # Fits the web upload limit (3MB) and a typical upst
 async def lifespan(_: FastAPI):
     if not settings.api_token:
         raise RuntimeError(i18n.t("api.token_required"))
+    if settings.auth_mode not in ("local", "iap"):  # A typo must not silently select a mode the web is not using
+        raise RuntimeError(i18n.t("api.auth_mode"))
     startup()
     members.bootstrap()
     yield

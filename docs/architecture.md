@@ -146,6 +146,14 @@ The due date counts from the day the finding reached that priority.
 - Each report replaces the automatically collected entries of that asset. Official builds registered by hand and attributes set in the UI are kept.
 - A report with zero entries is treated as a failed collection and rejected, leaving existing data intact.
 
+## Members and sign-in (`backend/app/members.py`)
+
+- `users` holds each member's ID (or IAP email), role (`viewer` < `editor` < `admin`) and scrypt password hash. `sessions` holds only SHA-256 hashes of session tokens; `login_attempts` feeds the lockout.
+- Every `/api` route except `/healthz`, `/api/auth/login`, `/api/auth/logout` and `/api/ingest` resolves the member first; writes additionally require `editor` or `admin`. A member still on an initial password can only read their own account and change the password.
+- The api trusts the identity headers because only the web can call it (`API_TOKEN`, plus service-to-service auth on Cloud Run). In `local` mode it accepts only the session token and ignores `x-actor`; in `iap` mode it accepts the email the web verified from the IAP signature.
+- An initial password issued by an administrator is shown once, works for 7 days and must be changed at first sign-in. Disabling a member, or issuing a new initial password, ends their sessions.
+- Sign-in attempts, member changes and password changes are written to `audit_logs`. An ID that does not belong to a member is not recorded as typed, because people sometimes type a password into the ID field.
+
 ## Remediation status (`decisions`)
 
 "Risk accepted" is stored with the priority, result and fix availability at the time of the decision. If any of them gets worse, a fix is released, or the expiry date passes, the `open_findings` view treats the finding as open again, and it is notified to Slack again.
@@ -161,4 +169,4 @@ The due date counts from the day the finding reached that priority.
 
 1. Risk acceptance and notifications for application libraries, SBOM (VEX) export
 2. Approval of risk acceptance, ticket integration
-3. Per-user permissions, OIDC authentication
+3. Permissions limited to certain assets or environments, an audit-log page, OIDC authentication

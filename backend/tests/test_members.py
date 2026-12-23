@@ -168,11 +168,123 @@ def test_expired_initial_password(client, local):
     assert r.status_code == 401 and "expired" in r.json()["detail"]
 
 
-def test_repeated_failures_lock_the_id(client, local):
-    for _ in range(local.LOCK_LOGIN):
+def test_repeated_failures_lock_the_id_for_that_address(client, local):
+    for _ in range(local.LOCK_PAIR):
         assert sign_in(client, "tester@example.com", "wrong-password", ip="203.0.113.9").status_code == 401
-    assert sign_in(client, "tester@example.com", "admin-password-1").status_code == 429
+    r = sign_in(client, "tester@example.com", "admin-password-1", ip="203.0.113.9")
+    assert (r.status_code, r.headers["x-auth"]) == (429, "locked")
+    # Someone else's failures do not keep the member out from their own address
+    assert sign_in(client, "tester@example.com", "admin-password-1", ip="198.51.100.1").status_code == 200
     assert sign_in(client, "nobody", "whatever-password").status_code == 401  # Unknown IDs look the same as wrong passwords
+    # An address that is not an IP address is ignored, not stored
+    assert sign_in(client, "tester@example.com", "admin-password-1", ip="<script>").status_code == 200
+    with local.pool.connection() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM login_attempts WHERE ip LIKE '<%'").fetchone()["n"] == 0
+
+
+def test_an_id_is_refused_after_many_failures_from_anywhere(client, local):
+    with local.pool.connection() as conn:
+        conn.execute("INSERT INTO login_attempts (login, ip, ok) SELECT %s, '192.0.2.' || n, false FROM generate_series(1, %s) n",
+                     (local._key("tester@example.com"), local.LOCK_LOGIN))
+    assert sign_in(client, "tester@example.com", "admin-password-1").status_code == 429
+    assert "admin" in local.reset_from_cli.__doc__  # Recovery: scripts/reset-password.sh
+    out = local.reset_from_cli("TESTER@example.com")
+    password = out.split(": ")[1].split("\n")[0]
+    assert sign_in(client, "tester@example.com", password).json()["must_change"] is True
+    with local.pool.connection() as conn:  # Put the admin back for the tests that follow
+        conn.execute("UPDATE users SET temporary_until = NULL, password_hash = %s WHERE login = 'tester@example.com'",
+                     (local.hash_password("admin-password-1"),))
+
+
+def test_text_typed_as_an_id_is_not_stored(client, local):
+    secret = "My-Real-Password-123"  # Typed into the ID field by mistake
+    assert sign_in(client, secret, "x").status_code == 401
+    assert sign_in(client, "bad\x00id", "x").status_code == 401
+    with local.pool.connection() as conn:
+        attempts = [r["login"] for r in conn.execute("SELECT login FROM login_attempts")]
+        logged = conn.execute("SELECT count(*) AS n FROM audit_logs WHERE actor ILIKE %s OR detail::text ILIKE %s",
+                              (f"%{secret}%", f"%{secret}%")).fetchone()["n"]
+        fails = conn.execute("SELECT count(*) AS n FROM audit_logs WHERE action = 'login.fail' AND actor NOT IN (SELECT login FROM users)")
+    assert all(len(a) == 64 and secret.lower() not in a for a in attempts) and logged == 0
+    assert fails.fetchone()["n"] == 0  # Only failures for real members reach the audit log
+
+
+def test_initial_password_stops_working_mid_session(client, local):
+    password = add(client, "dave", headers=local.admin_headers).json()["password"]
+    s = session(sign_in(client, "dave", password).json()["token"])
+    assert client.get("/api/auth/me", headers=s).status_code == 200
+    with local.pool.connection() as conn:
+        conn.execute("UPDATE users SET temporary_until = now() - interval '1 minute' WHERE login = 'dave'")
+    assert client.get("/api/auth/me", headers=s).status_code == 401
+    assert client.post("/api/auth/password", json={"current": password, "new": "dave-password-123"}, headers=s).status_code == 401
+
+
+def test_guessing_the_current_password_is_limited(client, local):
+    password = add(client, "erin", headers=local.admin_headers).json()["password"]
+    s = session(sign_in(client, "erin", password).json()["token"])
+    change = lambda cur: client.post("/api/auth/password", json={"current": cur, "new": "erin-password-123"}, headers=s)  # noqa: E731
+    for _ in range(local.LOCK_PAIR):
+        assert change("a-wrong-guess").status_code == 422
+    assert change(password).status_code == 429
+    assert sign_in(client, "erin", password).status_code == 200  # Signing in is counted separately
+
+
+def test_must_change_and_viewer_cannot_use_any_write_route(client, local):
+    """Walk every route: a missing role check on a future route fails here."""
+    from app.main import app
+
+    add(client, "frank", headers=local.admin_headers)
+    fresh = session(sign_in(client, "gina", add(client, "gina", headers=local.admin_headers).json()["password"]).json()["token"])
+    frank = member_id(client, "frank", local.admin_headers)
+    password = client.post(f"/api/members/{frank}/password", headers=local.admin_headers).json()["password"]
+    viewer = session(sign_in(client, "frank", password).json()["token"])
+    client.post("/api/auth/password", json={"current": password, "new": "frank-password-12"}, headers=viewer)
+    assert client.get("/api/assets", headers=viewer).status_code == 200
+
+    open_routes = {"/healthz", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/password", "/api/ingest"}
+    checked = 0
+    for path, methods in app.openapi()["paths"].items():  # Includes the routes of included routers
+        url = path.replace("{slug}", "nginx").replace("{cve_id}", "CVE-2099-0001")
+        for name in ("{member_id}", "{installation_id}", "{app_id}"):
+            url = url.replace(name, "1")
+        for method in (m.upper() for m in methods):
+            if path in open_routes:
+                continue
+            gina = client.request(method, url, headers=fresh)  # gina still has her initial password
+            assert (gina.status_code, gina.headers.get("x-auth")) == (403, "password"), (method, path)
+            if method != "GET" or path.startswith("/api/members"):
+                assert client.request(method, url, headers=viewer).status_code == 403, (method, path)
+                checked += 1
+    assert checked >= 19 and open_routes <= set(app.openapi()["paths"])
+
+
+def test_iap_ignores_a_leftover_initial_password(client):
+    add(client, "moved@example.com")
+    from app.db import pool
+    with pool.connection() as conn:
+        conn.execute("UPDATE users SET temporary_until = now() + interval '1 day' WHERE login = 'moved@example.com'")
+    assert client.get("/api/assets", headers=as_("moved@example.com")).status_code == 200
+    assert client.get("/api/auth/me", headers=as_("moved@example.com")).json()["must_change"] is False
+
+
+def test_first_admin_in_local_mode(local):
+    with local.pool.connection() as conn:
+        conn.execute("CREATE TEMP TABLE keep AS SELECT * FROM users")
+        conn.execute("DELETE FROM users")
+        try:
+            conn.commit()
+            local.bootstrap("root", "")  # No password: nobody is created
+            assert conn.execute("SELECT count(*) AS n FROM users").fetchone()["n"] == 0
+            conn.commit()
+            local.bootstrap("root", "first-admin-password")
+            local.bootstrap("other", "another-password-1")  # Runs at every start; only the first one creates
+            rows = conn.execute("SELECT login, role, password_hash, temporary_until FROM users").fetchall()
+            assert [(r["login"], r["role"], r["temporary_until"]) for r in rows] == [("root", "admin", None)]
+            assert local.check_password("first-admin-password", rows[0]["password_hash"])
+        finally:
+            conn.execute("DELETE FROM users")
+            conn.execute("INSERT INTO users OVERRIDING SYSTEM VALUE SELECT * FROM keep")
+            conn.execute("DROP TABLE keep")
 
 
 def test_passwords_are_hashed():

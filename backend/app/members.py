@@ -7,21 +7,25 @@ controls the person cannot use.
 
 import base64
 import hashlib
+import ipaddress
 import logging
 import re
 import secrets
+import sys
+import threading
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from typing import Literal
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .config import settings
 from .db import pool
-from .i18n import msg
+from .i18n import msg, t
 
 log = logging.getLogger(__name__)
 
@@ -33,11 +37,15 @@ SESSION_IDLE = timedelta(hours=12)
 SESSION_MAX = timedelta(days=7)
 TEMPORARY = timedelta(days=7)  # How long an initial password issued by an admin works
 LOCK_WINDOW = timedelta(minutes=15)
-LOCK_LOGIN, LOCK_IP = 10, 50  # Failures within LOCK_WINDOW that lock an ID or an address
+# Failures within LOCK_WINDOW that stop further tries: for one ID from one address, for one ID from anywhere, and for one address.
+# The lock is per ID and address so that someone else's failures do not easily keep a member out (see _failures)
+LOCK_PAIR, LOCK_LOGIN, LOCK_IP = 10, 50, 50
 LOGIN = re.compile(r"[A-Za-z0-9._@+-]{1,200}")
 # No 0/O, 1/l/I: initial passwords are read out or copied by hand
 ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+TEXT = r"^[^\x00-\x1f\x7f]*$"  # PostgreSQL rejects control characters
 SCRYPT = {"n": 2**15, "r": 8, "p": 1}
+_hashing = threading.BoundedSemaphore(4)  # Each scrypt run uses about 32 MB; never run while holding a DB connection
 COLUMNS = "id, login, display_name, role, temporary_until, disabled_at, created_at, updated_at, last_login_at, created_by"
 
 
@@ -57,7 +65,8 @@ def _b64(b: bytes) -> str:
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(), salt=salt, dklen=32, maxmem=64 * 1024 * 1024, **SCRYPT)
+    with _hashing:
+        digest = hashlib.scrypt(password.encode(), salt=salt, dklen=32, maxmem=64 * 1024 * 1024, **SCRYPT)
     return f"scrypt${SCRYPT['n']}${SCRYPT['r']}${SCRYPT['p']}${_b64(salt)}${_b64(digest)}"
 
 
@@ -66,8 +75,9 @@ def check_password(password: str, stored: str | None) -> bool:
     try:
         kind, n, r, p, salt, digest = (stored or _dummy()).split("$")
         assert kind == "scrypt"
-        got = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p),
-                             dklen=32, maxmem=64 * 1024 * 1024)
+        with _hashing:
+            got = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p),
+                                 dklen=32, maxmem=64 * 1024 * 1024)
     except (ValueError, AssertionError):
         return False
     return stored is not None and secrets.compare_digest(got, base64.b64decode(digest))
@@ -121,7 +131,8 @@ def current_user(x_session: str = Header(""), x_actor: str = Header("")) -> dict
             raise _deny(401, msg("auth.required"), "login")
         user = conn.execute(f"""
             SELECT {", ".join("u." + c for c in COLUMNS.split(", "))}, s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
-            WHERE s.token_hash = %s AND s.expires_at > now() AND s.last_seen_at > now() - %s AND u.disabled_at IS NULL""",
+            WHERE s.token_hash = %s AND s.expires_at > now() AND s.last_seen_at > now() - %s AND u.disabled_at IS NULL
+              AND (u.temporary_until IS NULL OR u.temporary_until > now())""",  # An initial password also stops working mid-session
                             (_token_hash(x_session), SESSION_IDLE)).fetchone()
         if not user:
             raise _deny(401, msg("auth.required"), "login")
@@ -130,9 +141,14 @@ def current_user(x_session: str = Header(""), x_actor: str = Header("")) -> dict
         return user
 
 
+def must_change(user: dict) -> bool:
+    """Still on an initial password. Passwords are not used with IAP, so a leftover flag from local mode is ignored there."""
+    return user["temporary_until"] is not None and auth_mode() != "iap"
+
+
 def signed_in(user: dict = Depends(current_user)) -> dict:
     """Any member who may use the app. Someone still on an initial password must change it first."""
-    if user["temporary_until"] is not None:
+    if must_change(user):
         raise _deny(403, msg("auth.password_change"), "password")
     return user
 
@@ -155,9 +171,9 @@ def _admin_user(user: dict = Depends(signed_in)) -> dict:
     return user
 
 
-def bootstrap() -> None:
+def bootstrap(login: str = settings.initial_admin, password: str = settings.initial_password) -> None:
     """Create the first administrator from the environment while no member exists."""
-    login, password = settings.initial_admin.strip(), settings.initial_password
+    login = login.strip()
     with pool.connection() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(72002)")
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
@@ -166,6 +182,8 @@ def bootstrap() -> None:
             log.warning("No members yet: set %s to create the first administrator",
                         "ADMIN_EMAIL" if auth_mode() == "iap" else "BASIC_AUTH_USER and BASIC_AUTH_PASSWORD")
             return
+        if auth_mode() != "iap" and len(password) < MIN_PASSWORD:
+            log.warning("BASIC_AUTH_PASSWORD is shorter than %d characters: change the password after signing in", MIN_PASSWORD)
         conn.execute("INSERT INTO users (login, display_name, role, password_hash, created_by) VALUES (%s, %s, 'admin', %s, 'setup')",
                      (login, login, hash_password(password) if auth_mode() != "iap" else None))
         audit(conn, "setup", "member.create", {"login": login, "role": "admin"})
@@ -189,37 +207,57 @@ def _local_only() -> None:
         raise HTTPException(400, msg("auth.local_only"))
 
 
+def _key(name: str) -> str:
+    """What login_attempts stores in place of the ID as typed: people sometimes type a password into the ID field."""
+    return hashlib.sha256(name.strip().lower().encode()).hexdigest()
+
+
+def _address(value: str) -> str:
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except ValueError:
+        return ""
+
+
+def _locked(conn, key: str, ip: str = "") -> bool:
+    """Too many failures within LOCK_WINDOW. Failures for an ID count from its last successful sign-in."""
+    n = conn.execute("""
+        SELECT count(*) FILTER (WHERE lower(login) = %(k)s AND ip = %(ip)s AND at > since.t) AS pair,
+               count(*) FILTER (WHERE lower(login) = %(k)s AND at > since.t) AS by_login,
+               count(*) FILTER (WHERE ip = %(ip)s AND %(ip)s <> '') AS by_ip
+        FROM login_attempts, (SELECT coalesce(max(at), '-infinity') AS t FROM login_attempts WHERE lower(login) = %(k)s AND ok) since
+        WHERE NOT ok AND at > now() - %(w)s""", {"w": LOCK_WINDOW, "k": key, "ip": ip}).fetchone()
+    return n["pair"] >= LOCK_PAIR or n["by_login"] >= LOCK_LOGIN or n["by_ip"] >= LOCK_IP
+
+
 @router.post("/api/auth/login")
 def login(body: Credentials):
     _local_only()
-    name = body.login.strip()
+    name, ip = body.login.strip(), _address(body.ip)
+    key = _key(name)
     with pool.connection() as conn:
-        # Failures for this ID since its last success, and for this address, within LOCK_WINDOW
-        failures = conn.execute("""
-            SELECT count(*) FILTER (WHERE lower(login) = lower(%(l)s) AND at > coalesce(
-                     (SELECT max(at) FROM login_attempts WHERE lower(login) = lower(%(l)s) AND ok), '-infinity')) AS by_login,
-                   count(*) FILTER (WHERE ip = %(ip)s AND %(ip)s <> '') AS by_ip
-            FROM login_attempts WHERE NOT ok AND at > now() - %(w)s""", {"w": LOCK_WINDOW, "l": name, "ip": body.ip}).fetchone()
-        if failures["by_login"] >= LOCK_LOGIN or failures["by_ip"] >= LOCK_IP:
+        if _locked(conn, key, ip):
             raise _deny(429, msg("auth.locked"), "locked")
         user = conn.execute("SELECT id, login, password_hash, temporary_until, disabled_at FROM users WHERE lower(login) = lower(%s)",
-                            (name,)).fetchone()
-        ok = check_password(body.password, user and user["password_hash"]) and user["disabled_at"] is None
-        expired = ok and user["temporary_until"] is not None and user["temporary_until"] < datetime.now(UTC)
-        conn.execute("INSERT INTO login_attempts (login, ip, ok) VALUES (%s, %s, %s)", (name, body.ip, ok and not expired))
-        audit(conn, user["login"] if user else name, "login.ok" if ok and not expired else "login.fail", {"ip": body.ip})
-        if not ok:
-            conn.commit()
-            raise _deny(401, msg("auth.failed"), "failed")
-        if expired:
-            conn.commit()
-            raise _deny(401, msg("auth.expired_temporary"), "expired")
-        token = secrets.token_urlsafe(32)
-        conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent) VALUES (%s, %s, now() + %s, %s, %s)",
-                     (_token_hash(token), user["id"], SESSION_MAX, body.ip, body.user_agent))
-        conn.execute("UPDATE users SET last_login_at = now() WHERE id = %s", (user["id"],))
-        conn.execute("DELETE FROM sessions WHERE expires_at < now() OR last_seen_at < now() - %s", (SESSION_IDLE,))
-        conn.execute("DELETE FROM login_attempts WHERE at < now() - interval '1 day'")
+                            (name,)).fetchone() if LOGIN.fullmatch(name) else None
+    # The connection is released while hashing, so slow sign-in attempts cannot use up the pool
+    ok = check_password(body.password, user and user["password_hash"]) and user["disabled_at"] is None
+    expired = ok and user["temporary_until"] is not None and user["temporary_until"] < datetime.now(UTC)
+    token = secrets.token_urlsafe(32)
+    with pool.connection() as conn:
+        conn.execute("INSERT INTO login_attempts (login, ip, ok) VALUES (%s, %s, %s)", (key, ip, ok and not expired))
+        if user:  # An ID that is not a member's is not written to the audit log: anyone can send those, with any text
+            audit(conn, user["login"], "login.ok" if ok and not expired else "login.fail", {"ip": ip})
+        if ok and not expired:
+            conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent) VALUES (%s, %s, now() + %s, %s, %s)",
+                         (_token_hash(token), user["id"], SESSION_MAX, ip, re.sub(r"[\x00-\x1f\x7f]", "", body.user_agent)))
+            conn.execute("UPDATE users SET last_login_at = now() WHERE id = %s", (user["id"],))
+            conn.execute("DELETE FROM sessions WHERE expires_at < now() OR last_seen_at < now() - %s", (SESSION_IDLE,))
+            conn.execute("DELETE FROM login_attempts WHERE at < now() - interval '1 day'")
+    if not ok:
+        raise _deny(401, msg("auth.failed"), "failed")
+    if expired:
+        raise _deny(401, msg("auth.expired_temporary"), "expired")
     return {"token": token, "max_age": int(SESSION_MAX.total_seconds()), "must_change": user["temporary_until"] is not None}
 
 
@@ -234,7 +272,7 @@ def logout(x_session: str = Header("")):
 @router.get("/api/auth/me")
 def me(user: dict = Depends(current_user)):
     return {"login": user["login"], "display_name": user["display_name"], "role": user["role"],
-            "must_change": user["temporary_until"] is not None, "mode": auth_mode()}
+            "must_change": must_change(user), "mode": auth_mode()}
 
 
 class PasswordChange(BaseModel):
@@ -245,15 +283,23 @@ class PasswordChange(BaseModel):
 @router.post("/api/auth/password")
 def change_password(body: PasswordChange, user: dict = Depends(current_user), x_session: str = Header("")):
     _local_only()
+    key = _key("password:" + user["login"])  # Counted apart from sign-in, so guesses here cannot lock the member out of signing in
     with pool.connection() as conn:
+        if _locked(conn, key):
+            raise HTTPException(429, msg("auth.locked"))
         stored = conn.execute("SELECT password_hash FROM users WHERE id = %s", (user["id"],)).fetchone()["password_hash"]
-        if not check_password(body.current, stored):
-            raise HTTPException(422, msg("auth.current_wrong"))
-        check_new_password(body.new, user["login"], body.current)
-        conn.execute("UPDATE users SET password_hash = %s, temporary_until = NULL, updated_at = now() WHERE id = %s",
-                     (hash_password(body.new), user["id"]))
+    if not check_password(body.current, stored):
+        with pool.connection() as conn:
+            conn.execute("INSERT INTO login_attempts (login, ok) VALUES (%s, false)", (key,))
+            audit(conn, user["login"], "password.fail", {})
+        raise HTTPException(422, msg("auth.current_wrong"))
+    check_new_password(body.new, user["login"], body.current)
+    hashed = hash_password(body.new)
+    with pool.connection() as conn:
+        conn.execute("UPDATE users SET password_hash = %s, temporary_until = NULL, updated_at = now() WHERE id = %s", (hashed, user["id"]))
         # Other browsers signed in as this member must sign in again
         conn.execute("DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s", (user["id"], _token_hash(x_session)))
+        conn.execute("DELETE FROM login_attempts WHERE lower(login) = %s", (key,))
         audit(conn, user["login"], "password.change", {})
     return {}
 
@@ -262,12 +308,12 @@ def change_password(body: PasswordChange, user: dict = Depends(current_user), x_
 
 class NewMember(BaseModel):
     login: str = Field(max_length=200)
-    display_name: str = Field("", max_length=100)
+    display_name: str = Field("", max_length=100, pattern=TEXT)
     role: Role = "viewer"
 
 
 class MemberEdit(BaseModel):
-    display_name: str = Field("", max_length=100)
+    display_name: str = Field("", max_length=100, pattern=TEXT)
     role: Role
     disabled: bool = False
 
@@ -310,8 +356,11 @@ def add_member(body: NewMember, me: dict = Depends(_admin_user)):
     with pool.connection() as conn:
         if conn.execute("SELECT 1 FROM users WHERE lower(login) = lower(%s)", (name,)).fetchone():
             raise HTTPException(409, msg("member.taken", name))
-        row = conn.execute("INSERT INTO users (login, display_name, role, created_by) VALUES (%s, %s, %s, %s) RETURNING id",
-                           (name, body.display_name.strip(), body.role, me["login"])).fetchone()
+        try:
+            row = conn.execute("INSERT INTO users (login, display_name, role, created_by) VALUES (%s, %s, %s, %s) RETURNING id",
+                               (name, body.display_name.strip(), body.role, me["login"])).fetchone()
+        except UniqueViolation:  # Added by another administrator at the same moment
+            raise HTTPException(409, msg("member.taken", name)) from None
         issued = _issue(conn, row["id"]) if auth_mode() != "iap" else {"password": None, "expires_at": None}
         audit(conn, me["login"], "member.create", {"login": name, "role": body.role})
         return {"member": _member(conn, row["id"]), **issued}
@@ -363,3 +412,27 @@ def delete_member(member_id: int, me: dict = Depends(_admin_user)):
         conn.execute("DELETE FROM users WHERE id = %s", (member_id,))
         audit(conn, me["login"], "member.delete", {"login": member["login"], "role": member["role"]})
     return {"deleted": 1}
+
+
+# ---- Recovery from the command line: scripts/reset-password.sh ID ----
+
+def reset_from_cli(name: str) -> str:
+    """Issue a new initial password without signing in, e.g. when the only administrator is locked out or forgot theirs."""
+    if auth_mode() == "iap":
+        sys.exit(t("auth.local_only"))
+    pool.open(wait=True, timeout=30)
+    with pool.connection() as conn:
+        member = conn.execute(f"SELECT {COLUMNS} FROM users WHERE lower(login) = lower(%s)", (name.strip(),)).fetchone()
+        if not member:
+            sys.exit(t("member.not_found"))
+        issued = _issue(conn, member["id"])
+        conn.execute("DELETE FROM login_attempts WHERE lower(login) = %s", (_key(member["login"]),))
+        audit(conn, "command line", "member.password_reset", {"login": member["login"]})
+    note = t("member.cli_disabled") if member["disabled_at"] else ""
+    return "\n".join(filter(None, [t("member.cli_issued", member["login"], issued["password"], TEMPORARY.days), note]))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] != "reset" or not sys.argv[2].strip():
+        sys.exit(t("member.cli_usage"))
+    print(reset_from_cli(sys.argv[2]))

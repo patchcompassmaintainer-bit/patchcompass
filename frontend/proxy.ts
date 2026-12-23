@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticate } from "@/lib/auth";
+import { crossSite } from "@/lib/request";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
 
 // Pages open without signing in: the sign-in page and its form endpoint
 const OPEN = new Set(["/login", "/auth/login"]);
 
 export async function proxy(req: NextRequest) {
+  // Changes (form posts, Server Actions) are accepted only from our own pages, in every sign-in mode
+  if (req.method !== "GET" && req.method !== "HEAD" && crossSite(req.headers)) return new NextResponse(null, { status: 403 });
   const result = await authenticate(req.headers, process.env, parseLang(req.cookies.get(LANG_COOKIE)?.value));
   if ("status" in result) {
     return new NextResponse(result.message, { status: result.status, headers: { "content-type": "text/plain; charset=utf-8" } });

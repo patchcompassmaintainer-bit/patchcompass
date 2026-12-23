@@ -1,0 +1,34 @@
+// Checks on incoming requests. No server-only imports, so they can be unit-tested.
+import { isIP } from "node:net";
+
+/**
+ * True for a browser request that another site caused (CSRF). Browsers send Sec-Fetch-Site to HTTPS and localhost origins;
+ * elsewhere (plain HTTP inside a network) Origin is compared with the host instead. Requests with neither header do not
+ * come from a browser, so they carry no signed-in cookie that another site could ride on.
+ */
+export function crossSite(headers: Headers): boolean {
+  const site = headers.get("sec-fetch-site");
+  if (site !== null) return site !== "same-origin";
+  const origin = headers.get("origin");
+  if (origin === null) return false;
+  try {
+    return new URL(origin).host !== (headers.get("x-forwarded-host") ?? headers.get("host"));
+  } catch {
+    return true; // "null": sent for cross-site form posts
+  }
+}
+
+/**
+ * The client's address, for limiting password guessing. X-Forwarded-For can be written by the client, so only the entry
+ * added by our own reverse proxies counts: with TRUSTED_PROXY_HOPS=1 the last one, with 2 the one before it.
+ * 0 (the default, no proxy) ignores the header.
+ */
+export function clientIp(headers: Headers, hops: number): string {
+  if (!Number.isInteger(hops) || hops < 1) return "";
+  const ip = (headers.get("x-forwarded-for") ?? "").split(",").at(-hops)?.trim() ?? "";
+  return isIP(ip) ? ip : "";
+}
+
+export function isHttps(headers: Headers, url: URL, publicUrl = ""): boolean {
+  return url.protocol === "https:" || headers.get("x-forwarded-proto") === "https" || publicUrl.startsWith("https://");
+}

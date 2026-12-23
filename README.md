@@ -25,7 +25,7 @@
 
 **4. Publishes its accuracy, and anyone can re-measure it.** The [results](docs/accuracy.md), measured against the vendors' official vulnerability lists, and the scripts used are included.
 
-It also offers priorities and due dates based on confirmed exploitation (CISA KEV), exploit probability (EPSS) and internet exposure, end-of-support dates for products and operating systems, Slack notifications, Japanese advisories from JVN, and a [read-only MCP server](#use-it-from-claude-mcp) for Claude and other AI assistants.
+It also offers priorities and due dates based on confirmed exploitation (CISA KEV), exploit probability (EPSS) and internet exposure, end-of-support dates for products and operating systems, Slack notifications, Japanese advisories from JVN, [members with roles](#members-and-roles), and a [read-only MCP server](#use-it-from-claude-mcp) for Claude and other AI assistants.
 
 **5. Looks up products without registering assets.** [Just type a product name](#look-up-a-product) to see related vulnerabilities and upgrade targets, even for products outside the built-in catalog.
 
@@ -140,7 +140,9 @@ To add someone, an administrator opens **Members**, enters an ID, a display name
 
 - To stop someone signing in, disable them; they are signed out at once. Disabled members can be deleted. Audit logs keep their name.
 - Administrators cannot change their own role or status, so at least one active administrator always remains.
-- After 10 failed sign-ins in 15 minutes, the ID is locked for 15 minutes.
+- After 10 failed sign-ins in 15 minutes for the same ID from the same address, further tries are refused for up to 15 minutes. (Without a reverse proxy and `TRUSTED_PROXY_HOPS`, all addresses count as one.) An ID is also refused after 50 failures from anywhere, so someone on your network could keep a member out by failing on purpose.
+- If an administrator is locked out or forgets their password, run `./scripts/reset-password.sh ID` on the host. It prints a new initial password and clears the lock.
+- IDs are not recycled safely: audit logs and decisions record the ID as text, so a new member given a former member's ID appears under the same name.
 - Sessions end after 12 hours without use, and after 7 days at most.
 - Automatic reports from servers (`/ingest`) and the MCP server do not use members; they work as before.
 
@@ -190,7 +192,10 @@ location / {
 }
 ```
 
-`X-Forwarded-Proto` makes the sign-in cookie HTTPS-only, and `X-Forwarded-For` lets the lockout of repeated failed sign-ins see each person's address. Set `PUBLIC_URL` to the address people open, so that invitations to new members link to it.
+Also set these in `.env`:
+
+- **`PUBLIC_URL`**: the address people open (e.g. `https://patchcompass.example.internal`). Invitations to new members link to it, and with `https://` the sign-in cookie is HTTPS-only.
+- **`TRUSTED_PROXY_HOPS=1`**: tells PatchCompass that one reverse proxy of yours sets `X-Forwarded-For`, so failed sign-ins are limited per person's address. Leave it at `0` without a proxy; the header is then ignored, because anyone could write it.
 
 An example deployment on Google Cloud (with SSO through IAP) is in [infra/gcp](infra/gcp/README.md).
 

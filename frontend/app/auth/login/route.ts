@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      login: text("login", 200), password: text("password", 128), ip: clientIp(req).slice(0, 100), user_agent: (req.headers.get("user-agent") ?? "").slice(0, 300),
+      login: text("login", 200), password: text("password", 1000), ip: clientIp(req), user_agent: (req.headers.get("user-agent") ?? "").slice(0, 300),
     }),
   });
   if (!res.ok) {

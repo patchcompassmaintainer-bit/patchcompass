@@ -70,6 +70,7 @@ services:
       API_TOKEN: ${API_TOKEN}
       AUTH_MODE: ${AUTH_MODE:-local}
       PUBLIC_URL: ${PUBLIC_URL:-}
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
       TZ: ${TZ:-Asia/Tokyo}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]

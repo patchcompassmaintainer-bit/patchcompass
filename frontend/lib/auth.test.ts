@@ -18,6 +18,7 @@ test("local: passes on only the session cookie", async () => {
   const none = await authenticate(new Headers({ cookie: "pc_session=" }), env({ AUTH_MODE: "local" }));
   assert.deepEqual([none, identity(none)], [{ mode: "local", session: null }, {}]);
   assert.equal(cookie(new Headers({ cookie: "xpc_session=1" }), "pc_session"), null);
+  assert.equal(cookie(new Headers({ cookie: "pc_session=%zz" }), "pc_session"), null);
 });
 test("iap: rejects unsigned requests and forged signatures", async () => {
   const e = env({ AUTH_MODE: "iap", IAP_AUDIENCE: "/projects/1/x" });
