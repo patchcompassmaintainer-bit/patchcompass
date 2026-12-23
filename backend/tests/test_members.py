@@ -356,3 +356,12 @@ def test_advisory_lock_keys_are_distinct():
     from app import db
     keys = [value for name, value in vars(db).items() if name.endswith("_LOCK")]
     assert len(keys) == 6 and len(set(keys)) == 6  # A shared key once made member changes wait for the worker
+
+
+def test_version_is_the_same_everywhere_the_backend_states_it(client):
+    import tomllib
+    from pathlib import Path
+
+    import app
+    declared = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())["project"]["version"]
+    assert app.__version__ == declared == client.get("/healthz").json()["version"]

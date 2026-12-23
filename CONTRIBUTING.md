@@ -27,14 +27,11 @@ CI also starts the stack and checks sign-in (`.github/workflows/ci.yml`).
 - **Database changes**: add a numbered SQL file to `backend/migrations/`. Never change files that have already been released.
 - **User-facing text**: provide both English and Japanese with the same meaning. English is the default.
 - **Documentation**: English is the primary version. When you change a document, update its Japanese copy (`*.ja.md`) too, or say in the PR that it needs updating.
-- **Dependencies**: edit `requirements*.txt` and regenerate the lock files.
+- **Dependencies**: edit `backend/pyproject.toml` and regenerate `backend/uv.lock`. The image installs exactly what the lock file says.
 
   ```sh
-  cd backend
-  for f in requirements requirements-dev; do
-    docker run --rm -v "$PWD":/w -w /w ghcr.io/astral-sh/uv:python3.13-alpine \
-      uv pip compile --universal --python-version 3.13 --generate-hashes $f.txt -o $f.lock
-  done
+  docker run --rm -v "$PWD/backend":/w -w /w ghcr.io/astral-sh/uv:0.14-python3.13-alpine uv lock
   ```
+- **Releases**: set the new version in `backend/app/__init__.py`, `backend/pyproject.toml`, `frontend/package.json`, `frontend/package-lock.json` and `CHANGELOG.md`; `scripts/check-version.sh` (run by CI) checks that they agree.
 
 Do not include real server names or internal asset information in issues, tests or screenshots.

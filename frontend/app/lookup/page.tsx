@@ -23,7 +23,7 @@ export default async function LookupPage({ searchParams }: { searchParams: Promi
       {edit ? <SearchForm key={`${q}/${version}`} q={q} version={version} /> : <ViewOnly />}
       {d?.state === "searching" && <Waiting key={q} message={m.searching} />}
       {d?.state === "failed" && <div role="alert" className="notice error">{m.searchFailed(d.error ?? "")}</div>}
-      {d?.state === "none" && <div className="notice">{m.notSearched}</div>}
+      {edit && d?.state === "none" && <div className="notice">{m.notSearched}</div>}
       {d && d.products.length > 0 && (
         <>
           <h2>{m.registered}</h2>
@@ -32,11 +32,11 @@ export default async function LookupPage({ searchParams }: { searchParams: Promi
           ))}</ul>
         </>
       )}
-      {d && d.candidates.length > 0 && (
+      {edit && d && d.candidates.length > 0 && (
         <>
           <h2>{m.candidates}</h2>
           {d.truncated && <p className="muted">{m.truncated}</p>}
-          {edit && <CandidateForm key={q} q={q} version={version} candidates={d.candidates} />}
+          <CandidateForm key={q} q={q} version={version} candidates={d.candidates} />
         </>
       )}
       {d?.state === "done" && d.candidates.length === 0 && (

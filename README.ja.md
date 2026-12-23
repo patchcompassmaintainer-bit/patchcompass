@@ -214,7 +214,7 @@ docker compose exec -T db pg_dump -U patchcompass -Fc patchcompass > patchcompas
 更新 (先にバックアップを取ってください):
 
 ```sh
-git pull
+git fetch --tags && git checkout vX.Y.Z                  # 使いたいリリース。CHANGELOG.md を参照 (git pull だと未リリースの変更に追従します)
 docker compose build --pull && docker compose pull db   # ベースイメージの修正も取り込む
 docker compose up -d                                     # DB の変更は起動時に自動適用
 ```
@@ -228,7 +228,7 @@ docker compose exec -T db pg_restore -U patchcompass -d patchcompass --no-owner 
 docker compose up -d
 ```
 
-復元したデータは、バックアップを取った版と同じか、それより新しい版の PatchCompass で動かしてください。更新後に前の版へ戻すときは、その版をチェックアウトし、更新前に取ったバックアップを復元します。
+復元したデータは、バックアップを取った版と同じか、それより新しい版の PatchCompass で動かしてください。動いている版は、画面のフッターに表示されます。更新後に前の版へ戻すときは、その版のタグをチェックアウトし、更新前に取ったバックアップを復元します。
 
 ## 判定の限界
 

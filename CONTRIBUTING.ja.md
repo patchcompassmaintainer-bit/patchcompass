@@ -27,14 +27,11 @@ CI では、スタックを起動してログインの確認も行います (`.g
 - **DB の変更**: `backend/migrations/` に連番の SQL を追加します。公開済みのファイルは変更しません。
 - **画面などの文言**: 英語と日本語の両方を、同じ意味で用意してください。既定は英語です。
 - **文書**: 英語版が正本です。変更したら日本語版 (`*.ja.md`) も更新するか、更新が必要なことを PR に書いてください。
-- **依存関係**: `requirements*.txt` を編集し、ロックファイルを作り直します。
+- **依存関係**: `backend/pyproject.toml` を編集し、`backend/uv.lock` を作り直します。イメージには、ロックファイルどおりのものが入ります。
 
   ```sh
-  cd backend
-  for f in requirements requirements-dev; do
-    docker run --rm -v "$PWD":/w -w /w ghcr.io/astral-sh/uv:python3.13-alpine \
-      uv pip compile --universal --python-version 3.13 --generate-hashes $f.txt -o $f.lock
-  done
+  docker run --rm -v "$PWD/backend":/w -w /w ghcr.io/astral-sh/uv:0.14-python3.13-alpine uv lock
   ```
+- **リリース**: 新しいバージョンを `backend/app/__init__.py`、`backend/pyproject.toml`、`frontend/package.json`、`frontend/package-lock.json`、`CHANGELOG.md` に書きます。一致しているかは `scripts/check-version.sh` (CI でも実行) が確かめます。
 
 実在するサーバー名や社内の資産情報を、Issue、テスト、スクリーンショットに含めないでください。

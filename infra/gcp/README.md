@@ -3,7 +3,7 @@
 **English** | [日本語](README.ja.md)
 
 > [!WARNING]
-> This configuration has been checked with `terraform validate`, but has not been applied to a real environment. Try it in a test project first. Cloud SQL and other resources are billed.
+> This configuration has been checked with `terraform validate`, but has not been applied to a real environment. Try it in a test project first. Cloud SQL and other resources are billed. Cloud SQL runs PostgreSQL 17 here while Docker Compose uses 18, so a backup taken from a Compose installation cannot be restored into it as is.
 
 Requirements: `gcloud`, `terraform` 1.9 or later, `docker`, and a GCP project that belongs to an organization.
 

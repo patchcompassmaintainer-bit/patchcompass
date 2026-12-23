@@ -1,12 +1,14 @@
+FROM ghcr.io/astral-sh/uv:0.14 AS uv
+
 FROM python:3.15-slim AS base
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# uv installs into the system Python, exactly the versions and hashes in uv.lock. It is only mounted, never copied into the image
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_PROJECT_ENVIRONMENT=/usr/local UV_LINK_MODE=copy UV_NO_CACHE=1
 WORKDIR /srv
-COPY requirements.lock .
-RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+COPY pyproject.toml uv.lock ./
+RUN --mount=from=uv,source=/uv,target=/bin/uv uv sync --locked --no-dev
 
 FROM base AS test
-COPY requirements-dev.lock pyproject.toml ./
-RUN pip install --no-cache-dir --require-hashes -r requirements-dev.lock
+RUN --mount=from=uv,source=/uv,target=/bin/uv uv sync --locked
 COPY . .
 CMD ["sh", "-c", "ruff check . && pytest -q"]
 

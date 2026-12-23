@@ -3,7 +3,7 @@
 [English](README.md) | **日本語**
 
 > [!WARNING]
-> この構成は `terraform validate` まで確認済みですが、実際の環境への適用は未検証です。検証用プロジェクトで試してから使ってください。Cloud SQL などの料金が発生します。
+> この構成は `terraform validate` まで確認済みですが、実際の環境への適用は未検証です。検証用プロジェクトで試してから使ってください。Cloud SQL などの料金が発生します。ここでの Cloud SQL は PostgreSQL 17 で、Docker Compose は 18 です。そのため、Compose の環境で取ったバックアップは、そのままでは復元できません。
 
 必要なもの: `gcloud`、`terraform` 1.9 以上、`docker`、組織に属する GCP プロジェクト。
 
