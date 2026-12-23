@@ -2,6 +2,11 @@
 
 [English](architecture.md) | **日本語**
 
+![PatchCompass の構成: worker が外部の情報源を取得して PostgreSQL に書き、api が読み、web が利用者に表示する](images/architecture.ja.drawio.svg)
+
+<details>
+<summary>文字の図</summary>
+
 ```
  NVD / KEV / EPSS / endoflife.date / JVN / Ubuntu / Debian / Red Hat / OSV
                  │ HTTPS
@@ -12,6 +17,8 @@
      ▼       └────────┘  └──────────────┘
    Slack
 ```
+
+</details>
 
 - **worker** が定期取得、照合、通知を行う。常駐 (`python -m app.worker`) と単発 (`--once`) のどちらでも動き、単発は cron や Cloud Run Jobs 向け。
 - **api** は内部専用。`API_TOKEN` がない要求は拒否し、ホストにポートを公開しない。
@@ -81,6 +88,11 @@ NVD の回数制限は、同じプロセス内の定期取得と検索で1つの
 
 サーバーのミドルウェアとは別に、アプリが使うライブラリを OSV で照合する。
 
+![アプリのライブラリの流れ: 取り込んだ purl を OSV で照会し、app_findings に計算する](images/app-libraries.ja.drawio.svg)
+
+<details>
+<summary>文字の図</summary>
+
 ```
 画面で取り込み ─▶ api: sbom.py で読む ─▶ applications / app_components
                                               │ purl (版つき)
@@ -89,6 +101,8 @@ worker: sources/osv.py ─▶ OSV querybatch ─▶ osv_queries (版ごとの該
                                               ▼
                  apps.recompute ─▶ app_findings、推奨する版 (app_components.upgrade)
 ```
+
+</details>
 
 | 表 | 内容 |
 |---|---|

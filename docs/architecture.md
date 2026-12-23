@@ -2,6 +2,11 @@
 
 **English** | [日本語](architecture.ja.md)
 
+![PatchCompass architecture: the worker fetches outside sources and writes to PostgreSQL; the api reads it; web serves users](images/architecture.drawio.svg)
+
+<details>
+<summary>Text version</summary>
+
 ```
  NVD / KEV / EPSS / endoflife.date / JVN / Ubuntu / Debian / Red Hat / OSV
                  │ HTTPS
@@ -12,6 +17,8 @@
      ▼       └────────┘  └──────────────┘
    Slack
 ```
+
+</details>
 
 - The **worker** fetches data on a schedule, matches it and sends notifications. It runs either as a daemon (`python -m app.worker`) or once (`--once`); the latter is for cron and Cloud Run Jobs.
 - The **api** is internal only. It rejects requests without `API_TOKEN` and does not publish a port on the host.
@@ -81,6 +88,11 @@ The product names used by issuers are collected from the CVEs that NVD links to 
 
 Separately from server middleware, the libraries an application uses are matched against OSV.
 
+![Application library flow: imported purls are queried on OSV and recomputed into app_findings](images/app-libraries.drawio.svg)
+
+<details>
+<summary>Text version</summary>
+
 ```
 import in the UI ─▶ api: parse with sbom.py ─▶ applications / app_components
                                                      │ purl (with version)
@@ -89,6 +101,8 @@ worker: sources/osv.py ─▶ OSV querybatch ─▶ osv_queries (matching ids pe
                                                      ▼
                  apps.recompute ─▶ app_findings, recommended version (app_components.upgrade)
 ```
+
+</details>
 
 | Table | Contents |
 |---|---|
