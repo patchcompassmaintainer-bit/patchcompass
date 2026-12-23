@@ -3,7 +3,7 @@
 Notable changes to PatchCompass. Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, a minor
 release may change behaviour. To upgrade, see [Backup and upgrade](README.md#backup-and-upgrade).
 
-## [0.1.2] - Unreleased
+## [0.1.2] - 2026-12-23
 
 ### Added
 - Public demo: with `DEMO_ACCOUNT` and `DEMO_PASSWORD`, a shared view-only member is shown on the sign-in page, and a banner
@@ -41,6 +41,6 @@ First public release.
 - Members and roles (Viewer, Editor, Administrator) with per-person sign-in; IAP single sign-on on Google Cloud.
 - English and Japanese UI, Slack notifications, JVN advisories and a read-only MCP server.
 
-[0.1.2]: https://github.com/patchcompassmaintainer-bit/patchcompass/compare/v0.1.1...main
+[0.1.2]: https://github.com/patchcompassmaintainer-bit/patchcompass/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/patchcompassmaintainer-bit/patchcompass/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/patchcompassmaintainer-bit/patchcompass/releases/tag/v0.1.0

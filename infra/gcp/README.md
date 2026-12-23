@@ -3,7 +3,7 @@
 **English** | [日本語](README.ja.md)
 
 > [!WARNING]
-> This configuration has been checked with `terraform validate`, but has not been applied to a real environment. Try it in a test project first. Cloud SQL and other resources are billed. Cloud SQL runs PostgreSQL 17 here while Docker Compose uses 18, so a backup taken from a Compose installation cannot be restored into it as is.
+> The [public demo](#public-demo) variant of this configuration has been applied to a real project. The IAP variant has been checked with `terraform validate` only: try it in a test project first. Cloud SQL and other resources are billed. Cloud SQL runs PostgreSQL 17 here while Docker Compose uses 18, so a backup taken from a Compose installation cannot be restored into it as is.
 
 Requirements: `gcloud`, `terraform` 1.9 or later, `docker`, and a GCP project that belongs to an organization.
 
@@ -46,3 +46,4 @@ terraform output -raw admin_password      # the administrator signs in as "admin
 - Anyone can sign in as the view-only member `demo`; its password is printed on the sign-in page and cannot be changed in the app. Sign in as `admin` to load the sample data (**Assets** > import `examples/assets.csv`). Everything you register is visible to the world.
 - Each address may make `rate_limit_per_minute` requests (120 by default) and 10 sign-in attempts per minute; more are answered with `429`. The count is kept in the web instance, so keep `max_instances = 1`. Requests over the limit still reach Cloud Run and are billed as requests: `max_instances` is what caps the cost, and a [budget alert](https://cloud.google.com/billing/docs/how-to/budgets) tells you when it rises. To turn floods away before they reach Cloud Run, put a load balancer with Cloud Armor, or another provider's proxy, in front.
 - The cost is mostly Cloud SQL, which is billed all the time: `db-f1-micro` is the smallest instance and has no SLA.
+- Right after the first `terraform apply`, signing in can fail for a minute or two until the permission that lets web call api takes effect. `/healthz` answers 404 on Cloud Run, which keeps that path for itself.
