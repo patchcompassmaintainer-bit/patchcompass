@@ -47,6 +47,9 @@ services:
       # (BASIC_AUTH_USER / BASIC_AUTH_PASSWORD are the earlier names of these two, still read from an existing .env)
       INITIAL_ADMIN_ID: ${INITIAL_ADMIN_ID:-${BASIC_AUTH_USER:-admin}}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-${BASIC_AUTH_PASSWORD:-}}
+      # Public demo only: a shared viewer whose password is shown on the sign-in page (see the README)
+      DEMO_ACCOUNT: ${DEMO_ACCOUNT:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     depends_on: {db: {condition: service_healthy}}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz', timeout=3)"]
@@ -72,6 +75,9 @@ services:
       AUTH_MODE: ${AUTH_MODE:-local}
       PUBLIC_URL: ${PUBLIC_URL:-}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-0}
+      DEMO_ACCOUNT: ${DEMO_ACCOUNT:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       TZ: ${TZ:-Asia/Tokyo}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { notFound } from "next/navigation";
 import { Refresh } from "../forms";
 import { DueHelp } from "@/lib/help";

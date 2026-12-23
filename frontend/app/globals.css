@@ -96,6 +96,8 @@ header .lang svg { color: var(--muted); flex: none; }
 header .lang select { padding: 4px 28px 4px 8px; font-size: 14px; }
 .notice.warn { background: var(--high-bg); color: var(--text); border-left: 4px solid var(--high); }
 .notice.warn a { color: inherit; text-decoration: underline; }
+.demo-banner { background: var(--high-bg); color: var(--text); border-bottom: 1px solid var(--high); padding: 6px 16px; text-align: center; font-size: 0.9rem; }
+.demo-banner a { color: inherit; text-decoration: underline; margin-left: 6px; white-space: nowrap; }
 /* Members and sign-in */
 header .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-left: auto; padding-bottom: 10px; font-size: 14px; }
 header .who { min-width: 0; max-width: 100%; }

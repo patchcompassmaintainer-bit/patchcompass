@@ -33,3 +33,16 @@ terraform apply
 - worker は15分ごとに起動します。画面の「今すぐ情報を更新」は次回の起動時に実行されます。
 - **state には DB パスワードなどが平文で含まれます。** チームで使う場合は、アクセスを制限した GCS バックエンドを設定してください。
 - `nvd_api_key` と `slack_webhook_url` は、`TF_VAR_nvd_api_key` のように環境変数で渡せます。
+
+## 公開デモ
+
+`public_demo = true` にすると、IAP を前段に置かず、ダッシュボードをインターネットに公開します。サンプルデータで PatchCompass を見せるための設定です。プロジェクトが組織に属している必要はありません。
+
+```sh
+cp demo.tfvars.example terraform.tfvars   # 以降は上の手順と同じ
+terraform output -raw admin_password      # 管理者は "admin" とこのパスワードでログイン
+```
+
+- 閲覧専用のメンバー `demo` で、誰でもログインできます。パスワードはログイン画面に表示され、画面からは変更できません。サンプルデータは `admin` でログインして登録します (**資産** で `examples/assets.csv` を取り込み)。登録した内容はすべて世界中から見えます。
+- 1つのアドレスにつき、1分間に `rate_limit_per_minute` 回 (既定 120) のリクエストと、10回のログイン試行まで受け付けます。超えた分には `429` を返します。回数は web のインスタンス内で数えるため、`max_instances = 1` のままにしてください。制限を超えたリクエストも Cloud Run には届き、リクエストとして課金されます。費用の上限を決めるのは `max_instances` で、増加は[予算アラート](https://cloud.google.com/billing/docs/how-to/budgets)で気づけます。大量アクセスを Cloud Run に届く前に落とすには、Cloud Armor 付きのロードバランサーか、他社のプロキシを前段に置きます。
+- 費用の大半は、常時課金される Cloud SQL です。`db-f1-micro` は最小のインスタンスで、SLA はありません。

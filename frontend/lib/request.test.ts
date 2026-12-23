@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clientIp, contentSecurityPolicy, crossSite, isHttps } from "./request.ts";
+import { clientIp, contentSecurityPolicy, crossSite, isHttps, rateLimiter } from "./request.ts";
 
 const h = (o: Record<string, string>) => new Headers(o);
 
@@ -38,4 +38,16 @@ test("contentSecurityPolicy: scripts need the nonce; eval only in development", 
   assert.match(csp, /default-src 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
   assert.match(contentSecurityPolicy("x", true), /script-src[^;]*'unsafe-eval'/);
+});
+
+test("rateLimiter: a limit per key and window, with bounded memory", () => {
+  const over = rateLimiter(3, 60_000, 4);
+  assert.deepEqual([1, 2, 3].map(() => over("a", 1000)), [0, 0, 0]);
+  assert.equal(over("a", 1000), 60); // Seconds to wait
+  assert.equal(over("a", 31_000), 30);
+  assert.equal(over("b", 31_000), 0); // Others are not affected
+  assert.equal(over("a", 61_000), 0); // A new window
+  // More addresses than maxKeys: ended windows go first, and the map never grows past the bound
+  for (const k of ["c", "d", "e", "f", "g", "h"]) assert.equal(over(k, 200_000), 0);
+  assert.equal(over("a", 200_000), 0);
 });

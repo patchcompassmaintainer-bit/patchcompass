@@ -4,7 +4,7 @@ import { rich } from "@/lib/rich";
 import { OS_OPTIONS } from "@/lib/os";
 import { useI18n } from "../i18n-client";
 import { Result } from "../result";
-import Link from "next/link";
+import Link from "@/lib/link";
 import type { Asset } from "@/lib/api";
 import { addInstallation, editInstallation, importCsv } from "../actions";
 

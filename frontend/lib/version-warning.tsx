@@ -1,5 +1,5 @@
 import "server-only";
-import Link from "next/link";
+import Link from "@/lib/link";
 import { getI18n } from "./lang";
 
 // Warning when a version newer than the known latest is entered, with a link to fix it

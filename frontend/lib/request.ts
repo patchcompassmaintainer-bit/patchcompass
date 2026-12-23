@@ -53,3 +53,25 @@ export function contentSecurityPolicy(nonce: string, dev = false): string {
 export function isHttps(headers: Headers, url: URL, publicUrl = ""): boolean {
   return url.protocol === "https:" || headers.get("x-forwarded-proto") === "https" || publicUrl.startsWith("https://");
 }
+
+/**
+ * Counts requests per key (a client address) in this process's memory: returns 0 while the key is within `limit` per window,
+ * otherwise the seconds until it may try again. Each instance counts for itself, so with N instances the real limit is N times
+ * higher. Memory stays bounded: when `maxKeys` addresses are being counted, ended windows are dropped, then everything.
+ */
+export function rateLimiter(limit: number, windowMs = 60_000, maxKeys = 20_000) {
+  const seen = new Map<string, { start: number; n: number }>();
+  return (key: string, now = Date.now()): number => {
+    let entry = seen.get(key);
+    if (!entry || now - entry.start >= windowMs) {
+      if (seen.size >= maxKeys) {
+        for (const [k, v] of seen) if (now - v.start >= windowMs) seen.delete(k);
+        if (seen.size >= maxKeys) seen.clear();
+      }
+      entry = { start: now, n: 0 };
+      seen.set(key, entry);
+    }
+    entry.n += 1;
+    return entry.n > limit ? Math.max(1, Math.ceil((entry.start + windowMs - now) / 1000)) : 0;
+  };
+}

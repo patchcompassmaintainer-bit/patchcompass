@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { type Directory as Data, get } from "@/lib/api";
 import { getI18n } from "@/lib/lang";
 import { External } from "@/lib/ui";

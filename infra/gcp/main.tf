@@ -1,5 +1,5 @@
 # Example deployment of PatchCompass on Google Cloud.
-#   web    : Cloud Run + IAP (only allowed members can open it)
+#   web    : Cloud Run + IAP (only allowed members can open it), or open to the internet with public_demo
 #   api    : Cloud Run (only the web service account can call it)
 #   worker : Cloud Run Job + Cloud Scheduler
 #   db     : Cloud SQL for PostgreSQL
@@ -35,13 +35,25 @@ locals {
       database-url = "postgresql://${local.name}:${random_password.db.result}@/${local.name}?host=/cloudsql/${google_sql_database_instance.db.connection_name}"
       api-token    = random_password.api.result
     },
+    var.public_demo ? { initial-admin-password = random_password.admin.result } : {},
     var.nvd_api_key == "" ? {} : { nvd-api-key = var.nvd_api_key },
     var.slack_webhook_url == "" ? {} : { slack-webhook-url = var.slack_webhook_url },
   )
-  secret_names = toset(concat(["database-url", "api-token"],
+  secret_names = toset(concat(["database-url", "api-token"], var.public_demo ? ["initial-admin-password"] : [],
     nonsensitive(var.nvd_api_key == "") ? [] : ["nvd-api-key"],
   nonsensitive(var.slack_webhook_url == "") ? [] : ["slack-webhook-url"]))
   backend_env = { for s in local.secret_names : upper(replace(s, "-", "_")) => s }
+  # Who signs in, and how: Google accounts through IAP, or IDs and passwords when the dashboard is a public demo
+  api_auth_env = (var.public_demo
+    ? { AUTH_MODE = "local", INITIAL_ADMIN_ID = "admin", DEMO_ACCOUNT = "demo", DEMO_PASSWORD = var.demo_password }
+  : { AUTH_MODE = "iap", ADMIN_EMAIL = var.admin_email })
+  web_auth_env = (var.public_demo
+    ? {
+      AUTH_MODE = "local", PUBLIC_URL = local.web_url, DEMO_ACCOUNT = "demo", DEMO_PASSWORD = var.demo_password
+      # Cloud Run adds the client's address as the last entry of X-Forwarded-For
+      TRUSTED_PROXY_HOPS = "1", RATE_LIMIT_PER_MINUTE = tostring(var.rate_limit_per_minute)
+    }
+  : { AUTH_MODE = "iap", IAP_AUDIENCE = local.iap_aud })
 }
 
 resource "google_project_service" "apis" {
@@ -62,6 +74,11 @@ resource "google_artifact_registry_repository" "images" {
 
 resource "random_password" "db" {
   length  = 40
+  special = false
+}
+
+resource "random_password" "admin" {
+  length  = 24
   special = false
 }
 
@@ -153,17 +170,16 @@ resource "google_cloud_run_v2_service" "api" {
   template {
     service_account = google_service_account.sa["backend"].email
     scaling {
-      max_instance_count = 2
+      max_instance_count = var.max_instances
     }
     containers {
       image = "${local.registry}/backend:${var.image_tag}"
-      env {
-        name  = "AUTH_MODE"
-        value = "iap"
-      }
-      env {
-        name  = "ADMIN_EMAIL"
-        value = var.admin_email
+      dynamic "env" {
+        for_each = local.api_auth_env
+        content {
+          name  = env.key
+          value = env.value
+        }
       }
       dynamic "env" {
         for_each = local.backend_env
@@ -282,23 +298,21 @@ resource "google_cloud_run_v2_service" "web" {
   name                = "${local.name}-web"
   location            = var.region
   deletion_protection = false
-  iap_enabled         = true
+  iap_enabled         = !var.public_demo
 
   template {
     service_account = google_service_account.sa["web"].email
     scaling {
-      max_instance_count = 2
+      max_instance_count = var.max_instances
     }
     containers {
       image = "${local.registry}/web:${var.image_tag}"
       dynamic "env" {
-        for_each = {
-          AUTH_MODE    = "iap"
-          IAP_AUDIENCE = local.iap_aud
+        for_each = merge(local.web_auth_env, {
           API_URL      = google_cloud_run_v2_service.api.uri
           API_AUDIENCE = google_cloud_run_v2_service.api.uri
           TZ           = var.timezone
-        }
+        })
         content {
           name  = env.key
           value = env.value
@@ -325,6 +339,7 @@ resource "google_project_service_identity" "iap" {
 }
 
 resource "google_cloud_run_v2_service_iam_member" "iap_calls_web" {
+  count    = var.public_demo ? 0 : 1
   name     = google_cloud_run_v2_service.web.name
   location = var.region
   role     = "roles/run.invoker"
@@ -332,7 +347,7 @@ resource "google_cloud_run_v2_service_iam_member" "iap_calls_web" {
 }
 
 resource "google_iap_web_cloud_run_service_iam_member" "users" {
-  for_each               = toset(var.allowed_members)
+  for_each               = toset(var.public_demo ? [] : var.allowed_members)
   location               = var.region
   cloud_run_service_name = google_cloud_run_v2_service.web.name
   role                   = "roles/iap.httpsResourceAccessor"
@@ -345,4 +360,19 @@ output "url" {
 
 output "registry" {
   value = local.registry
+}
+
+# public_demo: anyone on the internet can reach the web service. PatchCompass's own sign-in and rate limit are what stands in front
+resource "google_cloud_run_v2_service_iam_member" "public" {
+  count    = var.public_demo ? 1 : 0
+  name     = google_cloud_run_v2_service.web.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+output "admin_password" {
+  description = "public_demo: password of the administrator 'admin' (terraform output -raw admin_password)"
+  value       = var.public_demo ? random_password.admin.result : null
+  sensitive   = true
 }

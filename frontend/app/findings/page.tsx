@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { redirect } from "next/navigation";
 import { type Page, type Product, get } from "@/lib/api";
 import { DueHelp } from "@/lib/help";

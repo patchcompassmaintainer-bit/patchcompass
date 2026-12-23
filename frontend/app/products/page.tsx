@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { type Product, get } from "@/lib/api";
 import { getI18n } from "@/lib/lang";
 import { can, getMe } from "@/lib/me";

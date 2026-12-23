@@ -53,7 +53,8 @@ def member_id(client, login, headers=ADMIN):
 
 def test_first_admin_is_created_from_the_environment(client):
     assert client.get("/api/auth/me", headers=ADMIN).json() == {
-        "login": "tester@example.com", "display_name": "tester@example.com", "role": "admin", "must_change": False, "mode": "iap"}
+        "login": "tester@example.com", "display_name": "tester@example.com", "role": "admin", "must_change": False, "mode": "iap",
+        "demo": False}
 
 
 def test_unregistered_people_are_refused(client):
@@ -365,3 +366,40 @@ def test_version_is_the_same_everywhere_the_backend_states_it(client):
     import app
     declared = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())["project"]["version"]
     assert app.__version__ == declared == client.get("/healthz").json()["version"]
+
+
+def test_public_demo_account(client, local, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(local, "settings", type("S", (), {**{f: getattr(settings, f) for f in settings.__dataclass_fields__},
+                                                          "demo_account": "demo", "demo_password": "try-patchcompass"})())
+    local.ensure_demo()
+    local.ensure_demo()  # At every start
+    s = session(sign_in(client, "demo", "try-patchcompass").json()["token"])
+    me = client.get("/api/auth/me", headers=s).json()
+    assert (me["role"], me["must_change"], me["demo"]) == ("viewer", False, True)
+    assert client.get("/api/assets", headers=s).status_code == 200
+    assert client.post("/api/sync", headers=s).status_code == 403  # A viewer
+    # Nobody can take the account away from the other visitors
+    assert client.post("/api/auth/password", json={"current": "try-patchcompass", "new": "mine-now-12345"}, headers=s).status_code == 409
+    demo = member_id(client, "demo", local.admin_headers)
+    edit = {"display_name": "x", "role": "admin", "disabled": False}
+    assert client.put(f"/api/members/{demo}", json=edit, headers=local.admin_headers).status_code == 409
+    assert client.post(f"/api/members/{demo}/password", headers=local.admin_headers).status_code == 409
+    assert client.delete(f"/api/members/{demo}", headers=local.admin_headers).status_code == 409
+    # One visitor's failures do not lock the others out: they are counted per address
+    for _ in range(local.LOCK_PAIR):
+        assert sign_in(client, "demo", "wrong", ip="203.0.113.50").status_code == 401
+    assert sign_in(client, "demo", "try-patchcompass", ip="203.0.113.50").status_code == 429
+    assert sign_in(client, "demo", "try-patchcompass", ip="198.51.100.7").status_code == 200
+    # Changed by hand in the database: the next start puts it back
+    with local.pool.connection() as conn:
+        conn.execute("UPDATE users SET role = 'admin', disabled_at = now() WHERE login = 'demo'")
+    local.ensure_demo()
+    again = session(sign_in(client, "demo", "try-patchcompass").json()["token"])
+    assert client.get("/api/auth/me", headers=again).json()["role"] == "viewer"
+    assert client.get("/api/auth/me", headers=local.admin_headers).json()["demo"] is False
+    # An ID that already belongs to somebody is never taken over
+    with local.pool.connection() as conn:
+        conn.execute("UPDATE users SET role = 'editor', created_by = 'admin' WHERE login = 'demo'")
+    local.ensure_demo()
+    assert client.get("/api/auth/me", headers=again).json()["role"] == "editor"

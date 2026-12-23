@@ -8,18 +8,44 @@ variable "region" {
 }
 
 variable "allowed_members" {
-  description = "Members allowed to open the dashboard, e.g. group:security@example.com"
+  description = "Members allowed to open the dashboard, e.g. group:security@example.com (not used with public_demo)"
   type        = list(string)
+  default     = []
 }
 
 variable "admin_email" {
   description = "Email address of the Google account of the first PatchCompass administrator (no user: prefix). They add the other members on the Members page"
   type        = string
+  default     = ""
 
   validation {
-    condition     = can(regex("^[^@:\\s]+@[^@:\\s]+$", var.admin_email))
+    condition     = var.public_demo || can(regex("^[^@:\\s]+@[^@:\\s]+$", var.admin_email))
     error_message = "Set admin_email to a plain email address such as you@example.com, without the user: prefix."
   }
+}
+
+variable "public_demo" {
+  description = "Open the dashboard to the internet as a demo with sample data. IAP is not used: anyone can sign in as the view-only member 'demo', whose password is shown on the sign-in page, and the administrator signs in as 'admin' (terraform output -raw admin_password)"
+  type        = bool
+  default     = false
+}
+
+variable "demo_password" {
+  description = "Password of the demo member. It is shown to everyone on the sign-in page, so it is not a secret"
+  type        = string
+  default     = "try-patchcompass"
+}
+
+variable "rate_limit_per_minute" {
+  description = "public_demo: requests one address may make per minute before it gets 429 (counted per instance)"
+  type        = number
+  default     = 120
+}
+
+variable "max_instances" {
+  description = "Most instances of web and of api. This is also the ceiling on what Cloud Run can cost; 1 makes the rate limit exact"
+  type        = number
+  default     = 2
 }
 
 variable "image_tag" {

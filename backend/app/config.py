@@ -25,6 +25,9 @@ class Settings:
     # First administrator, created only while no member exists. local: INITIAL_ADMIN_ID / INITIAL_ADMIN_PASSWORD, iap: ADMIN_EMAIL
     initial_admin: str = os.getenv("ADMIN_EMAIL", "") if _AUTH_MODE == "iap" else os.getenv("INITIAL_ADMIN_ID", "admin")
     initial_password: str = os.getenv("INITIAL_ADMIN_PASSWORD", "")
+    # Public demo: a viewer anyone may sign in as. Its password is shown on the sign-in page, and cannot be changed in the app
+    demo_account: str = os.getenv("DEMO_ACCOUNT", "").strip()
+    demo_password: str = os.getenv("DEMO_PASSWORD", "")
     sla_days: dict = field(
         default_factory=lambda: {
             "critical": _int("SLA_CRITICAL_DAYS", 3),

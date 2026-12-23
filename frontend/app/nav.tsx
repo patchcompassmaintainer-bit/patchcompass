@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/lib/link";
 import { usePathname } from "next/navigation";
 import type { Messages } from "@/lib/i18n";
 import { useI18n } from "./i18n-client";

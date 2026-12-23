@@ -1,5 +1,5 @@
 import "server-only";
-import Link from "next/link";
+import Link from "@/lib/link";
 import type { Plan, Priority } from "./api";
 import { getI18n } from "./lang";
 import { PRIORITIES } from "./ui";

@@ -184,6 +184,8 @@ M: dict[str, tuple[str, str]] = {
     "member.email_required": ("Enter the email address used to sign in with Google",
                               "Google でログインするメールアドレスを入力してください"),
     "member.self": ("You cannot change your own role or status, or delete yourself", "自分自身のロールや状態の変更、削除はできません"),
+    "member.demo": ("This is the public demo account. It is set by DEMO_ACCOUNT and DEMO_PASSWORD, and cannot be changed here",
+                    "公開デモ用のアカウントです。DEMO_ACCOUNT と DEMO_PASSWORD で設定されており、ここでは変更できません"),
     "member.disable_first": ("Disable the member before deleting them", "削除する前にメンバーを無効にしてください"),
     "member.no_admin": ("At least one active administrator is required", "有効な管理者が少なくとも1人必要です"),
     # ---- Product lookup (lookup.py) ----

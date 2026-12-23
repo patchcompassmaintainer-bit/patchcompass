@@ -217,6 +217,45 @@ def bootstrap(login: str = settings.initial_admin, password: str = settings.init
         log.info("Created the first administrator: %s", login)
 
 
+DEMO_CREATOR = "demo setup"  # created_by of the demo viewer: not a valid ID, so no member can have made a row that carries it
+
+
+def demo_account() -> str:
+    """ID of the public demo viewer, or "" when this is not a public demo."""
+    return settings.demo_account if is_local() and settings.demo_password else ""
+
+
+def is_demo(login: str) -> bool:
+    return bool(demo_account()) and login.lower() == demo_account().lower()
+
+
+def ensure_demo() -> None:
+    """At every start, put the demo viewer back as the environment describes it: enabled, a viewer, with the published password."""
+    name, password = demo_account(), settings.demo_password
+    if not name:
+        return
+    if not LOGIN.fullmatch(name) or len(password) > MAX_PASSWORD or name.lower() == settings.initial_admin.strip().lower():
+        log.error("DEMO_ACCOUNT / DEMO_PASSWORD cannot be used: the ID must be a valid ID other than the first administrator's")
+        return
+    with pool.connection() as conn:
+        row = conn.execute("SELECT password_hash, created_by FROM users WHERE lower(login) = lower(%s)", (name,)).fetchone()
+    if row and row["created_by"] != DEMO_CREATOR:  # Somebody's own account: never take it over
+        log.error("DEMO_ACCOUNT names an existing member (%s): choose another ID, or delete that member first", name)
+        return
+    hashed = row["password_hash"] if row and check_password(password, row["password_hash"]) else hash_password(password)
+    with pool.connection() as conn:
+        conn.execute("""
+            INSERT INTO users (login, display_name, role, password_hash, created_by) VALUES (%s, 'Demo', 'viewer', %s, %s)
+            ON CONFLICT (lower(login)) DO UPDATE SET role = 'viewer', password_hash = EXCLUDED.password_hash,
+              temporary_until = NULL, disabled_at = NULL WHERE users.created_by = %s""", (name, hashed, DEMO_CREATOR, DEMO_CREATOR))
+    log.info("Public demo: anyone can sign in as the viewer %s", name)
+
+
+def _not_demo(login: str) -> None:
+    if is_demo(login):
+        raise HTTPException(409, msg("member.demo"))
+
+
 # ---- Sign-in ----
 
 router = APIRouter()
@@ -285,6 +324,8 @@ def login(body: Credentials):
     _local_only()
     name, ip = body.login.strip(), _address(body.ip)
     key = _key("sign-in:" + name)  # Prefixed, so that text typed here can never count against another kind of attempt
+    if is_demo(name):  # Everyone shares this ID: count failures per address, or one visitor could lock all the others out
+        key = _key(f"sign-in:{name}@{ip}")
     with pool.connection() as conn:
         _refuse_if_locked(conn, key, ip, sign_in=True)
         user = conn.execute("""SELECT id, login, password_hash, temporary_until, disabled_at, temporary_until < now() AS expired
@@ -326,7 +367,7 @@ def logout(x_session: str = Header("")):
 @router.get("/api/auth/me")
 def me(user: dict = Depends(current_user)):
     return {"login": user["login"], "display_name": user["display_name"], "role": user["role"],
-            "must_change": must_change(user), "mode": auth_mode()}
+            "must_change": must_change(user), "mode": auth_mode(), "demo": is_demo(user["login"])}
 
 
 class PasswordChange(BaseModel):
@@ -337,6 +378,7 @@ class PasswordChange(BaseModel):
 @router.post("/api/auth/password")
 def change_password(body: PasswordChange, user: dict = Depends(current_user), x_session: str = Header("")):
     _local_only()
+    _not_demo(user["login"])
     key = _key("password:" + user["login"])  # Counted apart from sign-in, so guesses here cannot lock the member out of signing in
     with pool.connection() as conn:
         _refuse_if_locked(conn, key)
@@ -439,6 +481,7 @@ def edit_member(member_id: int, body: MemberEdit, me: dict = Depends(_admin_user
     with pool.connection() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (MEMBER_LOCK,))  # Two admins demoting each other at once
         before = _member(conn, member_id)
+        _not_demo(before["login"])
         disabled = before["disabled_at"] is not None
         if member_id == me["id"] and (body.role != before["role"] or body.disabled):
             raise HTTPException(409, msg("member.self"))
@@ -465,6 +508,7 @@ def reset_password(member_id: int, me: dict = Depends(_admin_user)):
     initial = _new_initial()
     with pool.connection() as conn:
         member = _member(conn, member_id)
+        _not_demo(member["login"])
         issued = _issue(conn, member_id, initial)
         _unlock(conn, member["login"])
         audit(conn, me["login"], "member.password_reset", {"login": member["login"]})
@@ -477,6 +521,7 @@ def delete_member(member_id: int, me: dict = Depends(_admin_user)):
         member = _member(conn, member_id)
         if member_id == me["id"]:
             raise HTTPException(409, msg("member.self"))
+        _not_demo(member["login"])
         if member["disabled_at"] is None:
             raise HTTPException(409, msg("member.disable_first"))
         conn.execute("DELETE FROM users WHERE id = %s", (member_id,))

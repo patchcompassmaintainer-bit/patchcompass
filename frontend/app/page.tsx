@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { SyncButton, SyncStatus } from "./sync";
 import { DueHelp } from "@/lib/help";
 import { SearchForm } from "./lookup/forms";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { type Plan, get } from "@/lib/api";
 import { installName } from "@/lib/i18n";
 import { getI18n } from "@/lib/lang";

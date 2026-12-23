@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/lib/link";
 import "./globals.css";
 import { getI18n } from "@/lib/lang";
 import { getMe } from "@/lib/me";
-import { memberName } from "@/lib/members";
+import { demoAccount, memberName } from "@/lib/members";
 import { I18nProvider } from "./i18n-client";
 import { LangSwitch } from "./lang-switch";
 import { Nav } from "./nav";
@@ -30,6 +30,11 @@ export default async function Layout({ children }: { children: React.ReactNode }
               )}
             </div>
           </header>
+          {demoAccount() && (
+            <div role="note" className="demo-banner">
+              {t.demo.banner} <a href="https://github.com/patchcompassmaintainer-bit/patchcompass" rel="noopener">{t.demo.source}</a>
+            </div>
+          )}
           <main>
             {!me && s.reason === "member"
               ? <div role="alert" className="notice error"><strong>{t.auth.notMember}</strong><div>{s.message}</div></div>

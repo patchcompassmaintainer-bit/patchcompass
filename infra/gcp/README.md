@@ -33,3 +33,16 @@ terraform apply
 - The worker starts every 15 minutes. "Refresh now" in the UI runs at its next start.
 - **The state contains the database password and other secrets in plain text.** For team use, configure a GCS backend with restricted access.
 - `nvd_api_key` and `slack_webhook_url` can be passed as environment variables, such as `TF_VAR_nvd_api_key`.
+
+## Public demo
+
+`public_demo = true` opens the dashboard to the internet instead of putting IAP in front of it, to show PatchCompass with sample data. The project does not need to belong to an organization.
+
+```sh
+cp demo.tfvars.example terraform.tfvars   # then follow the steps above
+terraform output -raw admin_password      # the administrator signs in as "admin" with this
+```
+
+- Anyone can sign in as the view-only member `demo`; its password is printed on the sign-in page and cannot be changed in the app. Sign in as `admin` to load the sample data (**Assets** > import `examples/assets.csv`). Everything you register is visible to the world.
+- Each address may make `rate_limit_per_minute` requests (120 by default) and 10 sign-in attempts per minute; more are answered with `429`. The count is kept in the web instance, so keep `max_instances = 1`. Requests over the limit still reach Cloud Run and are billed as requests: `max_instances` is what caps the cost, and a [budget alert](https://cloud.google.com/billing/docs/how-to/budgets) tells you when it rises. To turn floods away before they reach Cloud Run, put a load balancer with Cloud Armor, or another provider's proxy, in front.
+- The cost is mostly Cloud SQL, which is billed all the time: `db-f1-micro` is the smallest instance and has no SLA.

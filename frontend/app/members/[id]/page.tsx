@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { notFound } from "next/navigation";
 import { type Member, get } from "@/lib/api";
 import { baseUrl } from "@/lib/http";

@@ -200,8 +200,11 @@ location / {
 
 - **`PUBLIC_URL`**: 利用者が開くアドレス (例: `https://patchcompass.example.internal`)。新しいメンバーへの案内文のリンクに使います。`https://` なら、ログインの Cookie が HTTPS 専用になります。そのアドレスで開けるようになってから設定してください。`https://` を設定したまま `http://` でログインすると、ブラウザーが Cookie を捨てるため、ログイン画面に戻ります。
 - **`TRUSTED_PROXY_HOPS=1`**: 自前のリバースプロキシ1段が `X-Forwarded-For` を付けることを PatchCompass に伝えます。これで、ログインの失敗を利用者のアドレスごとに制限できます。プロキシがなければ `0` のままにします。このヘッダーは誰でも書けるため、`0` では無視します。
+- **`RATE_LIMIT_PER_MINUTE`** (任意): 1つのアドレスが1分間に送れるリクエスト数です。超えた分には `429` を返します。あわせて、ログインの試行は1分間に10回までになります。`TRUSTED_PROXY_HOPS` の設定が必要です。回数は web コンテナのメモリ上で数えます。`0` (既定) では制限しません。
 
-Google Cloud で動かす構成例 (IAP による SSO 付き) は [infra/gcp](infra/gcp/README.ja.md) にあります。
+PatchCompass を公開デモとして見せるときは、`DEMO_ACCOUNT` と `DEMO_PASSWORD` も設定します。このメンバーは閲覧者で、ID とパスワードがログイン画面に表示されます。パスワードとロールは画面から変更できず、サンプルデータである旨の帯が全画面に出ます。公開してよいデータだけを入れ、`RATE_LIMIT_PER_MINUTE` と併用してください。
+
+Google Cloud で動かす構成例 (IAP による SSO 付き、または公開デモ) は [infra/gcp](infra/gcp/README.ja.md) にあります。
 
 ### バックアップと更新
 

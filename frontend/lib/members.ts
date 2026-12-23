@@ -9,5 +9,11 @@ export const MAX_PASSWORD = 128;
 export const MAX_LOGIN = 200;
 export const LOGIN_PATTERN = "[A-Za-z0-9._@+\\-]+"; // For <input pattern>
 
+/** The shared viewer of a public demo (DEMO_ACCOUNT and DEMO_PASSWORD, the same values the api gets), shown on the sign-in page */
+export function demoAccount(env: Record<string, string | undefined> = process.env): { login: string; password: string } | null {
+  const login = (env.DEMO_ACCOUNT ?? "").trim();
+  return env.AUTH_MODE === "local" && login && env.DEMO_PASSWORD ? { login, password: env.DEMO_PASSWORD } : null;
+}
+
 /** What to call a member on screen */
 export const memberName = (m: { display_name: string; login: string }) => m.display_name || m.login;

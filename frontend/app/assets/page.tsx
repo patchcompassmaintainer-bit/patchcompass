@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { VersionWarning } from "@/lib/version-warning";
 import { removeInstallation } from "../actions";
 import { AddForm, ImportForm } from "./forms";

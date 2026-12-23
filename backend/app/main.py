@@ -32,6 +32,7 @@ async def lifespan(_: FastAPI):
         raise RuntimeError(i18n.t("api.auth_mode"))
     startup()
     members.bootstrap()
+    members.ensure_demo()
     yield
     pool.close()
 

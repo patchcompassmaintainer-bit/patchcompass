@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { VersionWarning } from "@/lib/version-warning";
 import { type Lookup, type LookupItem, type Plan, get } from "@/lib/api";
 import { getI18n } from "@/lib/lang";

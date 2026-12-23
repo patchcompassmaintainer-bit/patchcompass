@@ -202,8 +202,11 @@ Also set these in `.env`:
 
 - **`PUBLIC_URL`**: the address people open (e.g. `https://patchcompass.example.internal`). Invitations to new members link to it, and with `https://` the sign-in cookie is HTTPS-only. Set it only once that address works: with an `https://` value, signing in over plain `http://` returns to the sign-in page, because browsers drop the cookie.
 - **`TRUSTED_PROXY_HOPS=1`**: tells PatchCompass that one reverse proxy of yours sets `X-Forwarded-For`, so failed sign-ins are limited per person's address. Leave it at `0` without a proxy; the header is then ignored, because anyone could write it.
+- **`RATE_LIMIT_PER_MINUTE`** (optional): the number of requests one address may make per minute; more are answered with `429`. Sign-in attempts are limited to 10 per minute as well. It needs `TRUSTED_PROXY_HOPS`, and counts in the memory of the web container. `0` (the default) means no limit.
 
-An example deployment on Google Cloud (with SSO through IAP) is in [infra/gcp](infra/gcp/README.md).
+To show PatchCompass to the public as a demo, set `DEMO_ACCOUNT` and `DEMO_PASSWORD` too. That member is a viewer whose ID and password are printed on the sign-in page; its password and role cannot be changed in the app, and a banner tells visitors that the data is sample data. Use it only with data you are willing to publish, together with `RATE_LIMIT_PER_MINUTE`.
+
+An example deployment on Google Cloud (with SSO through IAP, or as a public demo) is in [infra/gcp](infra/gcp/README.md).
 
 ### Backup and upgrade
 

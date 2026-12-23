@@ -5,7 +5,7 @@ import { callApi, signInAgain, who } from "./api";
 import { type Mode, ROLES, type Role } from "./members";
 
 export type { Role };
-export type Me = { login: string; display_name: string; role: Role; must_change: boolean; mode: Mode };
+export type Me = { login: string; display_name: string; role: Role; must_change: boolean; mode: Mode; demo: boolean };
 // reason: login = not signed in, member = signed in with IAP but not registered, error = the API could not be reached
 export type MeState = { me: Me } | { me: null; reason: "login" | "member" | "error"; message?: string };
 

@@ -49,6 +49,11 @@ const en = {
     signedOut: "You have signed out.", forgot: "Forgot your password? Ask your administrator to issue a new initial password.",
     notMember: "You cannot use PatchCompass yet",
   },
+  demo: {
+    banner: "Public demo with sample data.", source: "Get PatchCompass", title: "Try the demo",
+    intro: "Anyone can sign in with this view-only account:", submit: "Sign in to the demo",
+    account: "This is the shared account of the public demo, so its password cannot be changed.",
+  },
   roles: { viewer: "Viewer", editor: "Editor", admin: "Administrator" },
   roleHelp: {
     viewer: "Can view everything except member management.",
@@ -92,6 +97,8 @@ const en = {
     loadFailed: "Could not load data. Check that the API and the database are running.", reload: "Reload",
     notFound: "Not found", checkInput: (field: string) => `${field}: check this value`,
     failed: (status: number) => `Request failed (${status})`,
+    tooMany: "Too many requests. Please wait a moment and try again.",
+    rateLimitProxy: "RATE_LIMIT_PER_MINUTE needs TRUSTED_PROXY_HOPS: without a reverse proxy the client's address is not known",
     authMode: "Set AUTH_MODE to local or iap", iapUnset: "IAP_AUDIENCE is not set",
     noIap: "The request did not come through IAP", noUser: "Could not identify the user", iapSignature: "Could not verify the IAP signature",
     ingestAuth: "An asset name and a token are required", ingestLength: "Content-Length is required", ingestSize: "The CSV must be 2 MB or smaller",
@@ -354,6 +361,11 @@ const ja: Messages = {
     signedOut: "ログアウトしました。", forgot: "パスワードを忘れたときは、管理者に初期パスワードの再発行を依頼してください。",
     notMember: "PatchCompass をまだ利用できません",
   },
+  demo: {
+    banner: "サンプルデータを使った公開デモです。", source: "PatchCompass を入手", title: "デモを試す",
+    intro: "どなたでも、次の閲覧専用アカウントでログインできます:", submit: "デモにログイン",
+    account: "公開デモの共用アカウントのため、パスワードは変更できません。",
+  },
   roles: { viewer: "閲覧者", editor: "担当者", admin: "管理者" },
   roleHelp: {
     viewer: "メンバー管理以外のすべての画面を見られます。",
@@ -397,6 +409,8 @@ const ja: Messages = {
     loadFailed: "データを取得できませんでした。API と DB の稼働状況を確認してください。", reload: "再読み込み",
     notFound: "見つかりません", checkInput: (field) => `${field}: 入力値を確認してください`,
     failed: (status) => `処理に失敗しました (${status})`,
+    tooMany: "リクエストが多すぎます。少し待ってから、もう一度お試しください。",
+    rateLimitProxy: "RATE_LIMIT_PER_MINUTE には TRUSTED_PROXY_HOPS が必要です。リバースプロキシがないと、接続元のアドレスがわかりません",
     authMode: "AUTH_MODE には local か iap を設定してください", iapUnset: "IAP_AUDIENCE が未設定です",
     noIap: "IAP を経由していません", noUser: "利用者を確認できません", iapSignature: "IAP の署名を検証できません",
     ingestAuth: "資産名とトークンが必要です", ingestLength: "Content-Length が必要です", ingestSize: "CSV は 2MB までです",

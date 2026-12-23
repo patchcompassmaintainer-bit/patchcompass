@@ -3,6 +3,17 @@
 Notable changes to PatchCompass. Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, a minor
 release may change behaviour. To upgrade, see [Backup and upgrade](README.md#backup-and-upgrade).
 
+## [0.1.2] - Unreleased
+
+### Added
+- Public demo: with `DEMO_ACCOUNT` and `DEMO_PASSWORD`, a shared view-only member is shown on the sign-in page, and a banner
+  says that the data is sample data. The account cannot be changed, disabled or locked for other visitors from the app.
+- `RATE_LIMIT_PER_MINUTE`: a limit on requests per client address, answered with 429 (needs `TRUSTED_PROXY_HOPS`).
+- Google Cloud example: `public_demo` opens the dashboard to the internet without IAP, with the two settings above.
+
+### Changed
+- Links no longer prefetch pages in the background. A page view of a list made about 40 requests; it now makes one.
+
 ## [0.1.1] - 2026-12-23
 
 ### Added
@@ -30,5 +41,6 @@ First public release.
 - Members and roles (Viewer, Editor, Administrator) with per-person sign-in; IAP single sign-on on Google Cloud.
 - English and Japanese UI, Slack notifications, JVN advisories and a read-only MCP server.
 
+[0.1.2]: https://github.com/patchcompassmaintainer-bit/patchcompass/compare/v0.1.1...main
 [0.1.1]: https://github.com/patchcompassmaintainer-bit/patchcompass/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/patchcompassmaintainer-bit/patchcompass/releases/tag/v0.1.0

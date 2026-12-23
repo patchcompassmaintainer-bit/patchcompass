@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/lib/link";
 import { removeApplication } from "../actions";
 import { Refresh, UploadForm } from "./forms";
 import { type Application, type Asset, get } from "@/lib/api";
