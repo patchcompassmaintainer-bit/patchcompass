@@ -216,7 +216,7 @@ docker compose exec -T db pg_dump -U patchcompass -Fc patchcompass > patchcompas
 Upgrade, after taking a backup:
 
 ```sh
-git pull
+git fetch --tags && git checkout vX.Y.Z                  # the release you want, from CHANGELOG.md (git pull instead follows unreleased changes)
 docker compose build --pull && docker compose pull db   # also pick up base image fixes
 docker compose up -d                                     # database changes are applied at startup
 ```
@@ -230,7 +230,7 @@ docker compose exec -T db pg_restore -U patchcompass -d patchcompass --no-owner 
 docker compose up -d
 ```
 
-Run a restored dump with the same version of PatchCompass that made it, or a newer one. To go back to an older version after an upgrade, check out that version and restore the dump taken before the upgrade.
+Run a restored dump with the same version of PatchCompass that made it, or a newer one. The running version is shown in the page footer. To go back to an older version after an upgrade, check out its tag and restore the dump taken before the upgrade.
 
 ## Limitations
 

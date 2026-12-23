@@ -90,7 +90,7 @@ export default async function LookupResult({ params, searchParams }: Props) {
               <dt>{m.dataAsOf}</dt><dd>{dateTime(d.data_as_of)}</dd>
             </dl>
             {p && p.candidates.length > 0 && <CandidatesTable plan={p} />}
-            <p className="muted" style={{ marginBottom: 0 }}>{rich(m.monitor, { link: <Link href={`/assets?${new URLSearchParams({ product: slug, ...(version && { version }) })}#add`}>{m.monitorLink}</Link> })}</p>
+            {can(s, "editor") && <p className="muted" style={{ marginBottom: 0 }}>{rich(m.monitor, { link: <Link href={`/assets?${new URLSearchParams({ product: slug, ...(version && { version }) })}#add`}>{m.monitorLink}</Link> })}</p>}
             {d.library && <p className="muted" style={{ margin: "8px 0 0" }}>{rich(t.kind.libraryHint(d.name), { link: <Link href="/applications">{t.kind.toApps}</Link> })}</p>}
           </section>
 

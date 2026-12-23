@@ -9,6 +9,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: {persist-credentials: false}
+      - name: Check that the version is the same everywhere
+        run: ./scripts/check-version.sh
       - run: docker compose -f docker-compose.test.yml run --rm --build test
   stack:
     runs-on: ubuntu-latest

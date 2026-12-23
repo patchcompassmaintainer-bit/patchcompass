@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticate } from "@/lib/auth";
-import { crossSite } from "@/lib/request";
+import { contentSecurityPolicy, crossSite } from "@/lib/request";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
 
 // Pages open without signing in: the sign-in page and its form endpoint
@@ -23,7 +23,12 @@ export async function proxy(req: NextRequest) {
   // For lib/api.ts: where to come back to when the API says the session has ended. Set here, so a client cannot choose it
   const headers = new Headers(req.headers);
   headers.set("x-pc-path", req.nextUrl.pathname + req.nextUrl.search);
-  return NextResponse.next({ request: { headers } });
+  // Next.js reads the nonce from this request header and puts it on the scripts it renders
+  const csp = contentSecurityPolicy(btoa(crypto.randomUUID()), process.env.NODE_ENV !== "production");
+  headers.set("content-security-policy", csp);
+  const res = NextResponse.next({ request: { headers } });
+  res.headers.set("content-security-policy", csp);
+  return res;
 }
 
 // For /ingest (automated collection from servers), the API verifies the per-asset token

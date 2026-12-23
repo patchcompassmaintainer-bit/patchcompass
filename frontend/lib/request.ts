@@ -31,6 +31,25 @@ export function clientIp(headers: Headers, hops: number): string {
   return isIP(ip) ? ip : "";
 }
 
+/**
+ * Content-Security-Policy for pages. Scripts run only with this request's nonce (Next.js adds it to its own scripts), so
+ * injected markup cannot run script. Styles keep 'unsafe-inline': React writes style attributes, which a nonce cannot cover.
+ */
+export function contentSecurityPolicy(nonce: string, dev = false): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
 export function isHttps(headers: Headers, url: URL, publicUrl = ""): boolean {
   return url.protocol === "https:" || headers.get("x-forwarded-proto") === "https" || publicUrl.startsWith("https://");
 }

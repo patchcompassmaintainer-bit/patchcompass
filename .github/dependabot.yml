@@ -1,7 +1,9 @@
 version: 2
 updates:
-  - {package-ecosystem: pip, directory: /backend, schedule: {interval: weekly}}
+  # backend/pyproject.toml and the pinned, hashed versions in backend/uv.lock
+  - {package-ecosystem: uv, directory: /backend, schedule: {interval: weekly}}
   - {package-ecosystem: npm, directory: /frontend, schedule: {interval: weekly}}
   - {package-ecosystem: docker, directories: [/backend, /frontend], schedule: {interval: weekly}}
+  - {package-ecosystem: docker-compose, directory: /, schedule: {interval: weekly}}
   - {package-ecosystem: github-actions, directory: /, schedule: {interval: weekly}}
   - {package-ecosystem: terraform, directory: /infra/gcp, schedule: {interval: weekly}}
