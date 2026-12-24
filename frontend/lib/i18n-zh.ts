@@ -27,7 +27,7 @@ export const zh: Messages = {
   nav: {
     label: "主菜单", brand: "PatchCompass（仪表盘）", lookup: "查询产品", plan: "升级计划",
     findings: "漏洞", products: "产品与版本", assets: "资产", applications: "应用",
-    language: "语言", applyLanguage: "切换", theme: "主题", themeSystem: "跟随系统", themeLight: "浅色", themeDark: "深色", members: "成员", account: "账号", signOut: "退出登录",
+    language: "语言", applyLanguage: "切换", theme: "主题", themeLight: "浅色", themeDark: "深色", members: "成员", account: "账号", signOut: "退出登录",
   },
   auth: {
     title: "登录", intro: "请使用管理员提供的 ID 和密码登录。", login: "ID", password: "密码",

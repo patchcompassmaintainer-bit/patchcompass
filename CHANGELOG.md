@@ -3,6 +3,12 @@
 Notable changes to PatchCompass. Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, a minor
 release may change behaviour. To upgrade, see [Backup and upgrade](README.md#backup-and-upgrade).
 
+## [0.1.5] - 2026-12-24
+
+### Changed
+- The theme menu offers light and dark only. Until someone chooses, the page still follows the device's setting, and the
+  menu shows which of the two that is.
+
 ## [0.1.4] - 2026-12-24
 
 ### Added

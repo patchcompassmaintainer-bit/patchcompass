@@ -8,7 +8,7 @@ test("only light and dark are themes; anything else follows the device", () => {
   for (const v of [undefined, null, "", "system", "DARK", "dark; x"]) assert.equal(parseTheme(v), undefined);
 });
 
-test("choosing a theme keeps it for a year, and following the device removes the cookie", () => {
+test("choosing a theme keeps it for a year", () => {
   assert.equal(themeCookie("dark"), "theme=dark; Path=/; Max-Age=31536000; SameSite=Lax");
-  assert.equal(themeCookie(undefined), "theme=; Path=/; Max-Age=0; SameSite=Lax");
+  assert.equal(themeCookie("light"), "theme=light; Path=/; Max-Age=31536000; SameSite=Lax");
 });

@@ -41,7 +41,7 @@ const en = {
   nav: {
     label: "Main menu", brand: "PatchCompass (dashboard)", lookup: "Look up a product", plan: "Upgrade plan",
     findings: "Vulnerabilities", products: "Products & releases", assets: "Assets", applications: "Apps",
-    language: "Language", applyLanguage: "Change", theme: "Theme", themeSystem: "System", themeLight: "Light", themeDark: "Dark", members: "Members", account: "Account", signOut: "Sign out",
+    language: "Language", applyLanguage: "Change", theme: "Theme", themeLight: "Light", themeDark: "Dark", members: "Members", account: "Account", signOut: "Sign out",
   },
   auth: {
     title: "Sign in", intro: "Sign in with the ID and password you received from your administrator.", login: "ID", password: "Password",
@@ -352,7 +352,7 @@ const ja: Messages = {
   triage: { inProgress: "対応中", acceptedUntil: (d) => `見送り ${d} まで`, recheck: (r) => `要再確認: ${r}` },
   nav: {
     label: "メインメニュー", brand: "PatchCompass（ダッシュボード）", lookup: "製品を調べる", plan: "更新計画",
-    findings: "脆弱性", products: "製品と更新版", assets: "資産", applications: "アプリ", language: "表示言語", theme: "配色", themeSystem: "端末の設定", themeLight: "ライト", themeDark: "ダーク",
+    findings: "脆弱性", products: "製品と更新版", assets: "資産", applications: "アプリ", language: "表示言語", theme: "配色", themeLight: "ライト", themeDark: "ダーク",
     applyLanguage: "変更", members: "メンバー", account: "アカウント", signOut: "ログアウト",
   },
   auth: {
