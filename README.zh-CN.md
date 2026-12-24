@@ -14,6 +14,7 @@
   ```sh
   claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
   ```
+- **关注我们**：我们在 [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) 和 [Mastodon](https://mastodon.social/@PatchCompass) 上发布新近被利用的漏洞和严重漏洞（附修复版本），以及版本发布消息（英文）。
 
 > [!NOTE]
 > 本项目尚处于早期开发阶段。
