@@ -12,6 +12,9 @@ release may change behaviour. To upgrade, see [Backup and upgrade](README.md#bac
   the limit is required.
 - Google Cloud example: `mcp = true` adds the MCP server as its own Cloud Run service.
 
+### Changed
+- Google Cloud example: the default `rate_limit_per_minute` of a public demo is 60 instead of 120.
+
 ## [0.1.2] - 2026-12-23
 
 ### Added

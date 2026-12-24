@@ -57,7 +57,7 @@ terraform output -raw admin_password      # 管理者は "admin" とこのパス
 ```
 
 - 閲覧専用のメンバー `demo` で、誰でもログインできます。パスワードはログイン画面に表示され、画面からは変更できません。サンプルデータは `admin` でログインして登録します (**資産** で `examples/assets.csv` を取り込み)。登録した内容はすべて世界中から見えます。
-- 1つのアドレスにつき、1分間に `rate_limit_per_minute` 回 (既定 120) のリクエストと、10回のログイン試行まで受け付けます。超えた分には `429` を返します。回数は web のインスタンス内で数えるため、`max_instances = 1` のままにしてください。制限を超えたリクエストも Cloud Run には届き、リクエストとして課金されます。費用の上限を決めるのは `max_instances` で、増加は[予算アラート](https://cloud.google.com/billing/docs/how-to/budgets)で気づけます。大量アクセスを Cloud Run に届く前に落とすには、Cloud Armor 付きのロードバランサーか、他社のプロキシを前段に置きます。
+- 1つのアドレスにつき、1分間に `rate_limit_per_minute` 回 (既定 60。ページを1回開くと約1回) のリクエストと、10回のログイン試行まで受け付けます。超えた分には `429` を返します。回数は web のインスタンス内で数えるため、`max_instances = 1` のままにしてください。制限を超えたリクエストも Cloud Run には届き、リクエストとして課金されます。費用の上限を決めるのは `max_instances` で、増加は[予算アラート](https://cloud.google.com/billing/docs/how-to/budgets)で気づけます。大量アクセスを Cloud Run に届く前に落とすには、Cloud Armor 付きのロードバランサーか、他社のプロキシを前段に置きます。
 - `mcp = true` も指定すると、MCP サーバーはダッシュボードと同じく、トークンなしで公開されます: `claude mcp add --transport http patchcompass-demo "$(terraform output -raw mcp_url)"`。返すのは `demo` メンバーに見える内容だけで、レートリミットは無効にできません。固定費は増えません。サービスは呼び出されている間だけ動きます。
 - 費用の大半は、常時課金される Cloud SQL です。`db-f1-micro` は最小のインスタンスで、SLA はありません。
 - 最初の `terraform apply` の直後は、web から api を呼ぶ権限が反映されるまでの1〜2分、ログインに失敗することがあります。Cloud Run では `/healthz` が 404 になります。このパスは Cloud Run 側が予約しているためです。

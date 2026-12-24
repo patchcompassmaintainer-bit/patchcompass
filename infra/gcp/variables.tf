@@ -39,7 +39,7 @@ variable "demo_password" {
 variable "rate_limit_per_minute" {
   description = "public_demo: requests one address may make per minute before it gets 429 (counted per instance)"
   type        = number
-  default     = 120
+  default     = 60
 }
 
 variable "mcp" {
