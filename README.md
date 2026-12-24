@@ -1,10 +1,17 @@
 # PatchCompass
 
-**English** | [日本語](README.ja.md)
+**English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
 **Which version should we move to, which vulnerabilities will that remove, and what will be left?** PatchCompass is a self-hosted dashboard that answers this, with evidence, for the middleware on your Linux servers (nginx, PostgreSQL, Tomcat and others).
 
-**[Try the live demo](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: sign in with the view-only account shown on the sign-in page. It runs on sample data, and may be reset or taken down at any time. To ask Claude about the same data, add the demo's read-only MCP server: `claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp`.
+![PatchCompass: the dashboard, the upgrade plan and a vulnerability's details](docs/images/demo.gif)
+
+- **[Try the live demo](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: sign in with the view-only account shown on the sign-in page. It runs on sample data, and may be reset or taken down at any time.
+- **Ask Claude about the same data**: add the demo's read-only [MCP server](#use-it-from-claude-mcp), then ask "What should I update first?"
+
+  ```sh
+  claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
+  ```
 
 > [!NOTE]
 > This project is at an early stage of development.
@@ -18,6 +25,8 @@
 | 13.23 (same line) | Ended | 12 | 40 | 59 |
 | **15.20 (recommended)** | Until 2027-11-11 | 52 | 0 | 2 |
 | 16.16 | Until 2028-11-09 | 52 | 0 | 2 |
+
+![Upgrade plan: for each installed product, the candidate versions with the vulnerabilities removed, remaining and newly affecting](docs/images/upgrade-plan.png)
 
 13.23 has many undetermined results because some vulnerabilities were published after the 13 line reached end of life, and the issuers did not assess that line. They are not counted as "not affected".
 

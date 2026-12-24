@@ -1,10 +1,17 @@
 # PatchCompass
 
-[English](README.md) | **日本語**
+[English](README.md) | **日本語** | [简体中文](README.zh-CN.md)
 
 **「どの版に上げれば、どの脆弱性が消え、何が残るか」を、根拠つきで答える**セルフホスト型のダッシュボードです。対象は、Linux サーバーのミドルウェア (nginx、PostgreSQL、Tomcat など) です。
 
-**[公開デモを試す](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: ログイン画面に表示される閲覧専用アカウントで入れます。サンプルデータで動いており、予告なくリセットや停止をすることがあります。同じデータを Claude から調べるには、デモの MCP サーバー (読み取り専用) を追加します: `claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp`
+![PatchCompass: ダッシュボード、更新計画、脆弱性の詳細](docs/images/demo.gif)
+
+- **[公開デモを試す](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: ログイン画面に表示される閲覧専用アカウントで入れます。サンプルデータで動いており、予告なくリセットや停止をすることがあります。
+- **同じデータを Claude に聞く**: デモの [MCP サーバー](#claude-から使う-mcp) (読み取り専用) を追加して、「何から更新すべき?」と質問できます。
+
+  ```sh
+  claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
+  ```
 
 > [!NOTE]
 > 開発の初期段階です。
@@ -18,6 +25,8 @@
 | 13.23 (同じ系列) | 終了 | 12 | 40 | 59 |
 | **15.20 (推奨)** | 2027-11-11 まで | 52 | 0 | 2 |
 | 16.16 | 2028-11-09 まで | 52 | 0 | 2 |
+
+![更新計画: 導入済みの製品ごとに、候補の版と、消える・残る・新たに該当する脆弱性の数を並べる](docs/images/upgrade-plan.png)
 
 13.23 の判定不能が多いのは、サポート終了後に公開され、発行元が 13 系への影響を評価していない脆弱性があるためです。「影響なし」には数えません。
 
