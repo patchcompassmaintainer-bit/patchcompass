@@ -42,7 +42,7 @@ It also offers priorities and due dates based on confirmed exploitation (CISA KE
 
 **6. Checks application libraries too.** It [imports the libraries an application uses](#check-application-libraries), such as Next.js, from lock files or SBOMs and matches them against OSV.
 
-The web UI is available in English (default) and Japanese. See [Language](#language).
+The web UI is available in English (default), Japanese and Simplified Chinese, with light and dark themes. See [Language](#language).
 
 ### When another tool fits better
 
@@ -177,7 +177,7 @@ You can then ask questions such as "What should I update first?" or "Which Postg
 
 - It is read-only: it cannot register or delete assets, and it connects to the database read-only.
 - It runs inside the running container over standard input and output, so it opens no ports. Only people who can use Docker on this machine can use it.
-- Its wording (reasons for results and so on) follows `APP_LANGUAGE` in `.env`: `en` (default) or `ja`.
+- Its wording (reasons for results and so on) follows `APP_LANGUAGE` in `.env`: `en` (default), `ja` or `zh`.
 - **Depending on the question, asset names, owners, versions and vulnerabilities are sent to the AI provider.** Check your organization's policies before using it.
 
 ### From other machines (HTTP)
@@ -209,12 +209,14 @@ Settings go in `.env`. See [.env.example](.env.example) for the full list.
 
 - **`NVD_API_KEY`**: [free to obtain](https://nvd.nist.gov/developers/request-an-api-key); makes fetching faster.
 - **`SLACK_WEBHOOK_URL`**: no notifications are sent if unset.
-- **`APP_LANGUAGE`**: language of Slack notifications and the MCP server, `en` (default) or `ja`. Run `docker compose up -d` after changing it.
+- **`APP_LANGUAGE`**: language of Slack notifications and the MCP server, `en` (default), `ja` or `zh`. Run `docker compose up -d` after changing it.
 - **Adding products**: add a YAML file to `backend/catalog/` and run `docker compose restart api worker`. See [default.yaml](backend/catalog/default.yaml) for the format.
 
 ### Language
 
-The web UI is in English by default. Use the language menu in the header to switch; the choice is stored per browser in the `lang` cookie for one year. The browser's language setting is not used. Dates and times are shown in the `TZ` time zone from `.env` (default `Asia/Tokyo`). Text returned by the API, such as reasons for results and error messages, follows the selected language. Slack notifications and the MCP server follow `APP_LANGUAGE`.
+The web UI is in English by default, and also comes in Japanese and Simplified Chinese. Use the language menu in the header to switch; the choice is stored per browser in the `lang` cookie for one year. The browser's language setting is not used. Dates and times are shown in the `TZ` time zone from `.env` (default `Asia/Tokyo`). Text returned by the API, such as reasons for results and error messages, follows the selected language. Slack notifications and the MCP server follow `APP_LANGUAGE`.
+
+The menu next to it switches between the light and the dark theme. Until you choose, the page follows your device's setting; the choice is stored in the `theme` cookie for one year.
 
 ### Exposing it inside your organization
 

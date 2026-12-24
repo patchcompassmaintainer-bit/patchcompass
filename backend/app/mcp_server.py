@@ -15,13 +15,13 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import i18n, lookup
+from . import i18n, lookup, mcp_zh
 from . import main as api
 from .db import pool
 from .distro import OS_KEYS
 from .service import beyond_known, judge, load_distro, load_vulns
 
-# Descriptions follow APP_LANGUAGE (en / ja). key: (en, ja)
+# Descriptions follow APP_LANGUAGE (en / ja / zh). key: (en, ja); Chinese is in mcp_zh.TEXT, with the same keys
 _TEXT = {
     "instructions": ("""\
 Read-only tools for checking vulnerabilities, upgrade versions and end of support for the middleware on internal servers.
@@ -145,7 +145,8 @@ has_nvd_id=false は、先に NVD の製品一覧から候補を選ぶ必要が�
 
 
 def _t(key: str, *args) -> str:
-    return _TEXT[key][i18n.LANGS.index(i18n.DEFAULT)].format(*args)
+    text = mcp_zh.TEXT[key] if i18n.DEFAULT == "zh" else _TEXT[key][i18n.LANGS.index(i18n.DEFAULT)]
+    return text.format(*args)
 
 
 def _tool(name: str):

@@ -1,13 +1,17 @@
 // Display language dictionaries. Loaded from both server and browser, so no server-only features are used.
-// Language is chosen by the "lang" cookie (en | ja). Defaults to English if unset (browser language settings are not followed)
-export type Lang = "en" | "ja";
-export const LANGS: readonly Lang[] = ["en", "ja"];
-export const LANG_NAMES: Record<Lang, string> = { en: "English", ja: "日本語" };
+// Language is chosen by the "lang" cookie (en | ja | zh). Defaults to English if unset (browser language settings are not followed)
+import { zh } from "./i18n-zh.ts";
+
+export type Lang = "en" | "ja" | "zh";
+export const LANGS: readonly Lang[] = ["en", "ja", "zh"];
+export const LANG_NAMES: Record<Lang, string> = { en: "English", ja: "日本語", zh: "简体中文" };
+/** What to write in an HTML lang attribute */
+export const LANG_TAGS: Record<Lang, string> = { en: "en", ja: "ja", zh: "zh-CN" };
 export const LANG_COOKIE = "lang";
-export const parseLang = (v: string | null | undefined): Lang => (v === "ja" ? "ja" : "en");
-/** Japanese if the first language in Accept-Language is ja, otherwise English */
+export const parseLang = (v: string | null | undefined): Lang => (LANGS as readonly string[]).includes(v ?? "") ? (v as Lang) : "en";
+/** The first language in Accept-Language if it is one of ours (ja, zh), otherwise English */
 export const fromAcceptLanguage = (h: string | null | undefined): Lang =>
-  (h ?? "").split(",")[0].trim().split(";")[0].split("-")[0].toLowerCase() === "ja" ? "ja" : "en";
+  parseLang((h ?? "").split(",")[0].trim().split(";")[0].split("-")[0].toLowerCase());
 
 const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -37,7 +41,7 @@ const en = {
   nav: {
     label: "Main menu", brand: "PatchCompass (dashboard)", lookup: "Look up a product", plan: "Upgrade plan",
     findings: "Vulnerabilities", products: "Products & releases", assets: "Assets", applications: "Apps",
-    language: "Language", applyLanguage: "Change", members: "Members", account: "Account", signOut: "Sign out",
+    language: "Language", applyLanguage: "Change", theme: "Theme", themeSystem: "System", themeLight: "Light", themeDark: "Dark", members: "Members", account: "Account", signOut: "Sign out",
   },
   auth: {
     title: "Sign in", intro: "Sign in with the ID and password you received from your administrator.", login: "ID", password: "Password",
@@ -348,7 +352,7 @@ const ja: Messages = {
   triage: { inProgress: "対応中", acceptedUntil: (d) => `見送り ${d} まで`, recheck: (r) => `要再確認: ${r}` },
   nav: {
     label: "メインメニュー", brand: "PatchCompass（ダッシュボード）", lookup: "製品を調べる", plan: "更新計画",
-    findings: "脆弱性", products: "製品と更新版", assets: "資産", applications: "アプリ", language: "表示言語",
+    findings: "脆弱性", products: "製品と更新版", assets: "資産", applications: "アプリ", language: "表示言語", theme: "配色", themeSystem: "端末の設定", themeLight: "ライト", themeDark: "ダーク",
     applyLanguage: "変更", members: "メンバー", account: "アカウント", signOut: "ログアウト",
   },
   auth: {
@@ -633,7 +637,7 @@ const ja: Messages = {
   },
 };
 
-export const MESSAGES: Record<Lang, Messages> = { en, ja };
+export const MESSAGES: Record<Lang, Messages> = { en, ja, zh };
 export const installName = (t: Messages, kind: string): string => (t.install as Record<string, string>)[kind] ?? kind;
 
 // Dates and times are formatted for the language, always in TZ time (default Asia/Tokyo)
@@ -650,21 +654,22 @@ export function formatDate(lang: Lang, v: string | null, tz = DEFAULT_TZ): strin
   const { d, dateOnly } = parse(v);
   if (Number.isNaN(d.getTime())) return v.slice(0, 10);
   const timeZone = dateOnly ? "UTC" : tz;
-  return plain(lang === "ja" ? d.toLocaleDateString("sv-SE", { timeZone }) : d.toLocaleDateString("en-US", { timeZone, dateStyle: "medium" }));
+  return plain(lang === "en" ? d.toLocaleDateString("en-US", { timeZone, dateStyle: "medium" }) : d.toLocaleDateString("sv-SE", { timeZone }));
 }
 
 export function formatDateTime(lang: Lang, v: string | null, tz = DEFAULT_TZ): string {
   if (!v) return "—";
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return v;
-  return plain(lang === "ja"
-    ? d.toLocaleString("ja-JP", { timeZone: tz, dateStyle: "short", timeStyle: "short" })
-    : d.toLocaleString("en-US", { timeZone: tz, dateStyle: "medium", timeStyle: "short" }));
+  // Japanese and Chinese share one numeric form (2026/12/22 15:30), whatever the ICU version writes for zh-CN
+  return plain(lang === "en"
+    ? d.toLocaleString("en-US", { timeZone: tz, dateStyle: "medium", timeStyle: "short" })
+    : d.toLocaleString("ja-JP", { timeZone: tz, dateStyle: "short", timeStyle: "short" }));
 }
 
 export function formatTime(lang: Lang, v: string | null, tz = DEFAULT_TZ): string {
   if (!v) return "";
-  return plain(new Date(v).toLocaleTimeString(lang === "ja" ? "ja-JP" : "en-US", { hour: lang === "ja" ? "2-digit" : "numeric", minute: "2-digit", timeZone: tz }));
+  return plain(new Date(v).toLocaleTimeString(lang === "en" ? "en-US" : "ja-JP", { hour: lang === "en" ? "numeric" : "2-digit", minute: "2-digit", timeZone: tz }));
 }
 
 export type I18n = { lang: Lang; tz: string; t: Messages; date: (v: string | null) => string; dateTime: (v: string | null) => string };

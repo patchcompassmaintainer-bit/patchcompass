@@ -173,7 +173,7 @@ claude mcp add --scope user patchcompass -- "$PWD/scripts/mcp.sh"
 
 「何から更新すべき?」「PostgreSQL はどの系列に移るのがよい?」のように質問できます。Claude Desktop では、設定ファイルの `mcpServers` に `{"patchcompass": {"command": "/絶対パス/scripts/mcp.sh"}}` を追加します。
 
-- 回答の文言 (判定の理由など) は `.env` の `APP_LANGUAGE` に従います。既定は英語 (`en`) で、`ja` にすると日本語になります。
+- 回答の文言 (判定の理由など) は `.env` の `APP_LANGUAGE` に従います。既定は英語 (`en`) で、`ja` にすると日本語、`zh` にすると簡体字中国語になります。
 - 参照専用で、資産の登録や削除はできません。DB にも読み取り専用で接続します。
 - 起動中のコンテナ内で標準入出力を使って動くため、ポートは開きません。この端末で Docker を操作できる人だけが使えます。
 - **質問に応じて、資産名・担当・バージョン・脆弱性が AI の提供元に送られます。** 社内の規程を確認してから使ってください。
@@ -207,12 +207,14 @@ claude mcp add --transport http patchcompass https://patchcompass.example.com/mc
 
 - **`NVD_API_KEY`**: [無料で取得](https://nvd.nist.gov/developers/request-an-api-key)でき、取得が速くなります。
 - **`SLACK_WEBHOOK_URL`**: 未設定なら通知しません。
-- **`APP_LANGUAGE`**: Slack 通知と MCP サーバーの言語。`en` (既定) または `ja`。変更後は `docker compose up -d` を実行します。
+- **`APP_LANGUAGE`**: Slack 通知と MCP サーバーの言語。`en` (既定)、`ja`、`zh` のいずれか。変更後は `docker compose up -d` を実行します。
 - **製品の追加**: `backend/catalog/` に YAML を追加し、`docker compose restart api worker` を実行します。書式は [default.yaml](backend/catalog/default.yaml) を参照してください。
 
 ### 表示言語
 
-画面は既定で英語です。ヘッダーの言語メニューで切り替えると、ブラウザーの Cookie (`lang`、1年間有効) に保存され、利用者ごとに選べます。ブラウザーの言語設定には従いません。日時は `.env` の `TZ` (既定 `Asia/Tokyo`) で表示します。判定の理由やエラーなど、API が返す文言も選んだ言語になります。Slack 通知と MCP サーバーは `APP_LANGUAGE` に従います。
+画面は既定で英語で、日本語と簡体字中国語にも対応しています。ヘッダーの言語メニューで切り替えると、ブラウザーの Cookie (`lang`、1年間有効) に保存され、利用者ごとに選べます。ブラウザーの言語設定には従いません。日時は `.env` の `TZ` (既定 `Asia/Tokyo`) で表示します。判定の理由やエラーなど、API が返す文言も選んだ言語になります。Slack 通知と MCP サーバーは `APP_LANGUAGE` に従います。
+
+その隣のメニューで、ライトとダークの配色を切り替えられます。選ぶまでは端末の設定に従い、選んだ内容は Cookie (`theme`、1年間有効) に保存されます。
 
 ### 社内に公開する場合
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | [日本語](README.ja.md) | **简体中文**
 
-> Web 界面提供英文和日文两种语言。本文档译自 [README.md](README.md)，如发现翻译有误，欢迎通过 pull request 修正。
+> 本文档译自 [README.md](README.md)。如发现文档或界面的翻译有误，欢迎通过 pull request 修正。
 
 **应该升级到哪个版本，升级后能消除哪些漏洞，还会剩下哪些？** PatchCompass 是一个自托管的仪表盘，针对 Linux 服务器上的中间件（nginx、PostgreSQL、Tomcat 等），有据可查地回答这个问题。
 
@@ -44,7 +44,7 @@
 
 **6. 也检查应用程序的库**。它可以从锁文件或 SBOM [导入应用程序所使用的库](#检查应用程序的库)（例如 Next.js），并与 OSV 进行比对。
 
-Web 界面提供英文（默认）和日文。参见[语言](#语言)。
+Web 界面提供英文（默认）、日文和简体中文，并支持浅色和深色主题。参见[语言](#语言)。
 
 ### 其他工具更合适的场景
 
@@ -179,7 +179,7 @@ claude mcp add --scope user patchcompass -- "$PWD/scripts/mcp.sh"
 
 - 它是只读的：不能登记或删除资产，并且以只读方式连接数据库。
 - 它在正在运行的容器内通过标准输入和标准输出运行，因此不会开放任何端口。只有能在这台机器上使用 Docker 的人才能使用它。
-- 它的措辞（判定结果的理由等）遵循 `.env` 中的 `APP_LANGUAGE`：`en`（默认）或 `ja`。
+- 它的措辞（判定结果的理由等）遵循 `.env` 中的 `APP_LANGUAGE`：`en`（默认）、`ja` 或 `zh`。
 - **根据所提的问题，资产名称、负责人、版本和漏洞信息会被发送给 AI 服务提供商**。使用前请先确认你所在组织的相关规定。
 
 ### 从其他机器使用 (HTTP)
@@ -211,12 +211,14 @@ claude mcp add --transport http patchcompass https://patchcompass.example.com/mc
 
 - **`NVD_API_KEY`**：[可免费申请](https://nvd.nist.gov/developers/request-an-api-key)；可加快数据获取速度。
 - **`SLACK_WEBHOOK_URL`**：未设置时不会发送任何通知。
-- **`APP_LANGUAGE`**：Slack 通知和 MCP 服务器所用的语言，`en`（默认）或 `ja`。修改后请运行 `docker compose up -d`。
+- **`APP_LANGUAGE`**：Slack 通知和 MCP 服务器所用的语言，`en`（默认）、`ja` 或 `zh`。修改后请运行 `docker compose up -d`。
 - **添加产品**：在 `backend/catalog/` 中添加一个 YAML 文件，然后运行 `docker compose restart api worker`。格式参见 [default.yaml](backend/catalog/default.yaml)。
 
 ### 语言
 
-Web 界面默认为英文。使用页眉中的语言菜单进行切换；所选语言会按浏览器保存在 `lang` cookie 中，有效期一年。不会使用浏览器的语言设置。日期和时间按 `.env` 中 `TZ` 指定的时区显示（默认为 `Asia/Tokyo`）。API 返回的文本（例如判定结果的理由和错误消息）遵循所选的语言。Slack 通知和 MCP 服务器则遵循 `APP_LANGUAGE`。
+Web 界面默认为英文，同时提供日文和简体中文。使用页眉中的语言菜单进行切换；所选语言会按浏览器保存在 `lang` cookie 中，有效期一年。不会使用浏览器的语言设置。日期和时间按 `.env` 中 `TZ` 指定的时区显示（默认为 `Asia/Tokyo`）。API 返回的文本（例如判定结果的理由和错误消息）遵循所选的语言。Slack 通知和 MCP 服务器则遵循 `APP_LANGUAGE`。
+
+旁边的菜单用于在浅色和深色主题之间切换。在做出选择之前，页面会跟随设备的设置；所选主题保存在 `theme` cookie 中，有效期一年。
 
 ### 在组织内部开放访问
 

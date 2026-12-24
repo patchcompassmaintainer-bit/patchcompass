@@ -16,10 +16,13 @@ function shape(node: unknown, path = ""): Map<string, string> {
   return out;
 }
 
-test("every message exists in English and Japanese with the same shape", () => {
-  const en = shape(MESSAGES.en), ja = shape(MESSAGES.ja);
-  assert.deepEqual([...ja.keys()].sort(), [...en.keys()].sort());
-  for (const [k, v] of en) assert.equal(ja.get(k), v, k);
+test("every message exists in every language with the same shape", () => {
+  const en = shape(MESSAGES.en);
+  for (const lang of LANGS) {
+    const other = shape(MESSAGES[lang]);
+    assert.deepEqual([...other.keys()].sort(), [...en.keys()].sort(), lang);
+    for (const [k, v] of en) assert.equal(other.get(k), v, `${lang}:${k}`);
+  }
 });
 
 test("no message is empty", () => {
@@ -32,7 +35,7 @@ test("no message is empty", () => {
   }
 });
 
-test("function messages can be called in both languages", () => {
+test("function messages can be called in every language", () => {
   for (const lang of LANGS) {
     assert.equal(typeof MESSAGES[lang].common.count(2), "string");
     assert.match(MESSAGES[lang].actions.uploaded("app", "CycloneDX", 3, []), /app/);
@@ -46,6 +49,8 @@ test("English is the default language", () => {
   assert.equal(parseLang(undefined), "en");
   assert.equal(parseLang("fr"), "en");
   assert.equal(parseLang("ja"), "ja");
+  assert.equal(parseLang("zh"), "zh");
+  assert.equal(fromAcceptLanguage("zh-CN,zh;q=0.9"), "zh");
   assert.equal(fromAcceptLanguage(null), "en");
   assert.equal(fromAcceptLanguage("ja-JP,ja;q=0.9,en;q=0.8"), "ja");
   assert.equal(fromAcceptLanguage("en-US,ja;q=0.9"), "en");
@@ -61,4 +66,6 @@ test("dates use the language's format and the given time zone", () => {
   assert.equal(formatDateTime("en", "2026-12-22T06:30:00Z", "Asia/Tokyo"), "Dec 22, 2026, 3:30 PM");
   assert.equal(formatTime("en", "2026-12-22T06:30:00Z", "Asia/Tokyo"), "3:30 PM");
   assert.equal(formatTime("ja", "2026-12-22T06:30:00Z", "Asia/Tokyo"), "15:30");
+  assert.equal(formatDate("zh", "2026-12-22"), "2026-12-22");
+  assert.equal(formatDateTime("zh", "2026-12-22T06:30:00Z", "Asia/Tokyo"), "2026/12/22 15:30");
 });

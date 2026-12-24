@@ -1,4 +1,4 @@
-"""Display languages (en by default, ja) and the message catalog.
+"""Display languages (en by default, ja, zh) and the message catalog.
 
 Messages such as verdict reasons are built as language-neutral ["key", args...] JSON strings (msg()) and stored in the DB in that form.
 They are render()ed in the requested language just before going out in API responses, MCP, or Slack.
@@ -10,19 +10,21 @@ import os
 import re
 from contextvars import ContextVar
 
-LANGS = ("en", "ja")
+from .i18n_zh import ZH
+
+LANGS = ("en", "ja", "zh")
 
 
 def normalize(value: str | None) -> str:
-    """Value of Accept-Language or APP_LANGUAGE. ja if the first language is ja; en otherwise or if empty."""
-    first = (value or "").split(",")[0].split(";")[0].strip().lower()
-    return "ja" if first.split("-")[0] == "ja" else "en"
+    """Value of Accept-Language or APP_LANGUAGE. The first language if it is ja or zh; en otherwise or if empty."""
+    first = (value or "").split(",")[0].split(";")[0].strip().lower().split("-")[0]
+    return first if first in LANGS else "en"
 
 
 DEFAULT = normalize(os.getenv("APP_LANGUAGE"))  # Language of the worker (Slack) and the MCP server
 current: ContextVar[str] = ContextVar("lang", default=DEFAULT)  # Set per request in the API
 
-# key: (en, ja). Args are {0}, {1} ...
+# key: (en, ja). Args are {0}, {1} ... Chinese is in i18n_zh.ZH, with the same keys
 M: dict[str, tuple[str, str]] = {
     "_join": ("", ""),  # Special case: join the rest with the first argument
     "error": ("{0}: {1}", "{0}: {1}"),
@@ -256,7 +258,7 @@ def _text(data: list, lang: str) -> str:
     args = [_text(a, lang) if isinstance(a, list) else _arg(a, lang) for a in args]
     if key == "_join":
         return args[0].join(args[1:]) if args else ""
-    return M[key][LANGS.index(lang)].format(*args)
+    return (ZH[key] if lang == "zh" else M[key][LANGS.index(lang)]).format(*args)
 
 
 def _arg(value, lang: str) -> str:

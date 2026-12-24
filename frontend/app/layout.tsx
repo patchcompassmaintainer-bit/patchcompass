@@ -1,26 +1,29 @@
 import type { Metadata } from "next";
 import Link from "@/lib/link";
 import "./globals.css";
-import { getI18n } from "@/lib/lang";
+import { LANG_TAGS } from "@/lib/i18n";
+import { getI18n, getTheme } from "@/lib/lang";
 import { getMe } from "@/lib/me";
 import { demoAccount, memberName } from "@/lib/members";
 import { I18nProvider } from "./i18n-client";
 import { LangSwitch } from "./lang-switch";
+import { ThemeSwitch } from "./theme-switch";
 import { Nav } from "./nav";
 
 export const metadata: Metadata = { title: { default: "PatchCompass", template: "%s | PatchCompass" }, robots: "noindex" };
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  const [{ lang, tz, t }, s] = await Promise.all([getI18n(), getMe()]);
+  const [{ lang, tz, t }, s, theme] = await Promise.all([getI18n(), getMe(), getTheme()]);
   const me = s.me;
   return (
-    <html lang={lang}>
+    <html lang={LANG_TAGS[lang]} data-theme={theme}>
       <body>
         <I18nProvider lang={lang} tz={tz}>
           <header>
             <Link href="/" className="brand" aria-label={t.nav.brand}>PatchCompass</Link>
             {me && !me.must_change && <Nav admin={me.role === "admin"} />}
             <div className="who">
+              <ThemeSwitch theme={theme} />
               <LangSwitch />
               {me && (
                 <>

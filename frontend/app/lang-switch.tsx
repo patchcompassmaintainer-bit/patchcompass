@@ -1,6 +1,6 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { LANGS, LANG_COOKIE, LANG_NAMES } from "@/lib/i18n";
+import { LANGS, LANG_COOKIE, LANG_NAMES, LANG_TAGS, parseLang } from "@/lib/i18n";
 import { useI18n } from "./i18n-client";
 
 // Switches as soon as chosen. With JavaScript, writes a cookie and reloads the page (keeping filters, etc.);
@@ -16,10 +16,10 @@ export function LangSwitch() {
       <label htmlFor="lang-select" className="visually-hidden">{t.nav.language}</label>
       <select id="lang-select" name="lang" defaultValue={lang}
         onChange={(e) => {
-          document.cookie = `${LANG_COOKIE}=${e.target.value === "ja" ? "ja" : "en"}; path=/; max-age=${365 * 24 * 3600}; samesite=lax`;
+          document.cookie = `${LANG_COOKIE}=${parseLang(e.target.value)}; path=/; max-age=${365 * 24 * 3600}; samesite=lax`;
           window.location.reload();
         }}>
-        {LANGS.map((l) => <option key={l} value={l} lang={l}>{LANG_NAMES[l]}</option>)}
+        {LANGS.map((l) => <option key={l} value={l} lang={LANG_TAGS[l]}>{LANG_NAMES[l]}</option>)}
       </select>
       <input type="hidden" name="back" value={path} />
       <noscript><button>{t.nav.applyLanguage}</button></noscript>

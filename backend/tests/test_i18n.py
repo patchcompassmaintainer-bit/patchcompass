@@ -11,7 +11,8 @@ JAPANESE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uff01-\uff5e]")
 
 
 @pytest.mark.parametrize("value, lang", [
-    ("ja", "ja"), ("ja-JP,en;q=0.8", "ja"), ("JA", "ja"), ("en", "en"), ("en-US,ja;q=0.9", "en"), ("fr", "en"), ("", "en"), (None, "en")])
+    ("ja", "ja"), ("ja-JP,en;q=0.8", "ja"), ("JA", "ja"), ("en", "en"), ("en-US,ja;q=0.9", "en"), ("fr", "en"), ("", "en"), (None, "en"),
+    ("zh", "zh"), ("zh-CN,zh;q=0.9,en;q=0.8", "zh"), ("zh-TW", "zh")])
 def test_language_selection(value, lang):
     assert normalize(value) == lang
 
@@ -20,6 +21,10 @@ def test_catalog_is_complete():
     for key, (en, ja) in M.items():
         assert not JAPANESE.search(en), key
         assert sorted(re.findall(r"\{\d\}", en)) == sorted(re.findall(r"\{\d\}", ja)), key
+    assert list(i18n.ZH) == list(M)
+    for key, (en, _) in M.items():
+        assert sorted(re.findall(r"\{\d\}", en)) == sorted(re.findall(r"\{\d\}", i18n.ZH[key])), key
+        assert bool(i18n.ZH[key]) == bool(en), key
 
 
 def test_mcp_texts_are_complete():
@@ -28,6 +33,18 @@ def test_mcp_texts_are_complete():
     for key, (en, ja) in _TEXT.items():
         assert not JAPANESE.search(en) and JAPANESE.search(ja), key
         assert sorted(re.findall(r"\{\d\}", en)) == sorted(re.findall(r"\{\d\}", ja)), key
+    from app.mcp_zh import TEXT
+
+    assert list(TEXT) == list(_TEXT)
+    for key, (en, _) in _TEXT.items():
+        assert sorted(re.findall(r"\{\d\}", en)) == sorted(re.findall(r"\{\d\}", TEXT[key])), key
+        assert re.search(r"[\u4e00-\u9fff]", TEXT[key]), key
+
+
+def test_chinese_messages_render():
+    reason = msg("m.backport", msg("m.range", "<1.30.5"))
+    text = render(reason, "zh")
+    assert "<1.30.5" in text and re.search(r"[\u4e00-\u9fff]", text) and not re.search(r"[\u3040-\u30ff]", text)
 
 
 def test_nested_messages_render_in_each_language():

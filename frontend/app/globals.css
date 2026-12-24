@@ -7,6 +7,9 @@
   --medium: light-dark(#6a5700, #e8d36a); --medium-bg: light-dark(#fbf3cd, #3a3210);
   --low: light-dark(#49535d, #b4bcc4); --low-bg: light-dark(#e9ecef, #30363c);
 }
+/* The theme chosen in the header. Without one, the device's setting decides */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; }
 a { color: var(--link); text-decoration: none; }

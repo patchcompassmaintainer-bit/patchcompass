@@ -3,6 +3,14 @@
 Notable changes to PatchCompass. Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, a minor
 release may change behaviour. To upgrade, see [Backup and upgrade](README.md#backup-and-upgrade).
 
+## [0.1.4] - 2026-12-24
+
+### Added
+- Simplified Chinese: the web UI (language menu in the header), the text the api returns, Slack notifications and the MCP
+  server (`APP_LANGUAGE=zh`), and `README.zh-CN.md`.
+- A light and a dark theme, chosen in the header and remembered in the `theme` cookie. Until chosen, the page follows the
+  device's setting, as before.
+
 ## [0.1.3] - 2026-12-23
 
 ### Added
