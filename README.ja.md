@@ -12,7 +12,7 @@
   ```sh
   claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
   ```
-- **フォローする**: 悪用が確認された脆弱性や深刻な脆弱性 (修正版つき) と、リリースのお知らせを [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) と [Mastodon](https://mastodon.social/@PatchCompass) で発信しています (英語)。
+- **フォローする**: 悪用が確認された脆弱性や深刻な脆弱性 (修正版つき) と、リリースのお知らせを [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) で発信しています (英語)。プロジェクトのお知らせは [X](https://x.com/PatchCompassOSS) でも発信しています (日本語)。
 
 > [!NOTE]
 > 開発の初期段階です。
