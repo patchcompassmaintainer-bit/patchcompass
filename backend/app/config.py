@@ -17,6 +17,8 @@ class Settings:
     api_token: str = os.getenv("API_TOKEN", "")
     ingest_secret: str = os.getenv("INGEST_SECRET", "")
     nvd_api_key: str = os.getenv("NVD_API_KEY", "")
+    # Read the CVE List too, for new CVEs before NVD relays them (off unless 1, true, on or yes)
+    cve_list_sync: bool = os.getenv("CVE_LIST_SYNC", "").strip().lower() in ("1", "true", "on", "yes")
     slack_webhook_url: str = os.getenv("SLACK_WEBHOOK_URL", "")
     public_url: str = os.getenv("PUBLIC_URL", "http://localhost:3000").rstrip("/")
     catalog_dir: str = os.getenv("CATALOG_DIR", "catalog")

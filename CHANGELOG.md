@@ -3,6 +3,13 @@
 Notable changes to PatchCompass. Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, a minor
 release may change behaviour. To upgrade, see [Backup and upgrade](README.md#backup-and-upgrade).
 
+## [Unreleased]
+
+### Added
+- `CVE_LIST_SYNC=1` also reads the CVE List (the CVE Program's own records) every 10 minutes. A new CVE that names an
+  installed product is stored and judged before NVD relays it, and NVD's record replaces it when it arrives. Off by
+  default: without the setting nothing changes.
+
 ## [0.1.5] - 2026-12-24
 
 ### Changed

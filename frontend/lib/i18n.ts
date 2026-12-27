@@ -147,7 +147,7 @@ const en = {
   },
   dashboard: {
     title: "Dashboard",
-    sources: { nvd: "NVD / CVE", distro: "OS fixes", osv: "OSV (libraries)", kev: "CISA KEV", epss: "EPSS", eol: "endoflife.date", jvn: "JVN / JVN iPedia" } as Record<string, string>,
+    sources: { nvd: "NVD / CVE", cve: "CVE List (early)", distro: "OS fixes", osv: "OSV (libraries)", kev: "CISA KEV", epss: "EPSS", eol: "endoflife.date", jvn: "JVN / JVN iPedia" } as Record<string, string>,
     noAssets: "No assets yet. {link} to start matching.", register: "Register assets",
     unsynced: (list: string) => `Fetching vulnerability data. These products are not counted yet: ${list}`,
     sourcesFailed: (list: string) => `Some data sources are failing: ${list}. The data may be out of date.`,
@@ -458,7 +458,7 @@ const ja: Messages = {
   },
   dashboard: {
     title: "ダッシュボード",
-    sources: { nvd: "NVD / CVE", distro: "OS の修正情報", osv: "OSV (ライブラリ)", kev: "CISA KEV", epss: "EPSS", eol: "endoflife.date", jvn: "JVN / JVN iPedia" },
+    sources: { nvd: "NVD / CVE", cve: "CVE List (速報)", distro: "OS の修正情報", osv: "OSV (ライブラリ)", kev: "CISA KEV", epss: "EPSS", eol: "endoflife.date", jvn: "JVN / JVN iPedia" },
     noAssets: "まだ資産がありません。{link}すると照合が始まります。", register: "資産を登録",
     unsynced: (list) => `脆弱性情報を取得中です。次の製品の件数はまだ含まれていません: ${list}`,
     sourcesFailed: (list) => `取得に失敗している情報源があります: ${list}。情報が古い可能性があります。`,

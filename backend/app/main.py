@@ -149,10 +149,10 @@ def dashboard():
         sources = conn.execute(
             """SELECT s.source, last.ok, last.started_at, last.finished_at, last.message,
                  (SELECT max(finished_at) FROM source_runs r WHERE r.source = s.source AND r.ok) AS last_success
-               FROM unnest(ARRAY['nvd','distro','osv','kev','epss','eol','jvn']) WITH ORDINALITY AS s(source, n)
+               FROM unnest(%s::text[]) WITH ORDINALITY AS s(source, n)
                LEFT JOIN LATERAL (SELECT * FROM source_runs r WHERE r.source = s.source
                                   ORDER BY started_at DESC LIMIT 1) last ON true
-               ORDER BY s.n""").fetchall()
+               ORDER BY s.n""", (["nvd", *_EARLY, "distro", "osv", "kev", "epss", "eol", "jvn"],)).fetchall()
         advisories = conn.execute(
             """WITH used AS MATERIALIZED (SELECT lower(name) AS name FROM products p
                                        WHERE EXISTS (SELECT 1 FROM installations i WHERE i.product_id = p.id)),
@@ -166,7 +166,8 @@ def dashboard():
             "sources": sources, "advisories": advisories, "silent": silent, "sync": progress}
 
 
-SOURCES = ("kev", "epss", "eol", "jvn", "nvd", "distro", "osv")  # Order the worker fetches in
+_EARLY = ("cve",) if settings.cve_list_sync else ()  # The CVE List, read only when CVE_LIST_SYNC is set
+SOURCES = ("kev", "epss", "eol", "jvn", *_EARLY, "nvd", "distro", "osv")  # Order the worker fetches in
 
 
 def sync_progress(conn) -> dict:

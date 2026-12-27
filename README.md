@@ -209,6 +209,7 @@ claude mcp add --transport http patchcompass https://patchcompass.example.com/mc
 Settings go in `.env`. See [.env.example](.env.example) for the full list.
 
 - **`NVD_API_KEY`**: [free to obtain](https://nvd.nist.gov/developers/request-an-api-key); makes fetching faster.
+- **`CVE_LIST_SYNC`**: set to `1` to also read the [CVE List](https://github.com/CVEProject/cvelistV5) every 10 minutes, so that a new CVE naming an installed product shows up before NVD relays it (NVD is read every 2 hours). NVD's record replaces it when it arrives. Off by default.
 - **`SLACK_WEBHOOK_URL`**: no notifications are sent if unset.
 - **`APP_LANGUAGE`**: language of Slack notifications and the MCP server, `en` (default), `ja` or `zh`. Run `docker compose up -d` after changing it.
 - **Adding products**: add a YAML file to `backend/catalog/` and run `docker compose restart api worker`. See [default.yaml](backend/catalog/default.yaml) for the format.

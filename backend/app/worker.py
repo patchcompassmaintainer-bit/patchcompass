@@ -11,11 +11,12 @@ import time
 from datetime import timedelta
 
 from . import lookup, members
+from .config import settings
 from .db import LOOKUP_LOCK, WORKER_LOCK, pool, startup
 from .i18n import error
 from .notify import notify_new_findings
 from .service import recompute_all
-from .sources import distro, feeds, nvd, osv
+from .sources import cvelist, distro, feeds, nvd, osv
 
 log = logging.getLogger("worker")
 RETRY_AFTER = timedelta(minutes=10)
@@ -26,6 +27,8 @@ SOURCES = {
     "epss": (feeds.sync_epss, timedelta(hours=24)),
     "eol": (feeds.sync_eol, timedelta(hours=24)),
     "jvn": (feeds.sync_jvn, timedelta(hours=1)),
+    # Optional. Before NVD, whose record replaces what this stores
+    **({"cve": (cvelist.sync, timedelta(minutes=10))} if settings.cve_list_sync else {}),
     "nvd": (nvd.sync, timedelta(hours=2)),
     "distro": (distro.sync, timedelta(hours=2)),  # Last, to look up CVEs found in NVD
     "osv": (osv.sync, timedelta(hours=2)),  # App libraries; independent of NVD

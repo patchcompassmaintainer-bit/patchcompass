@@ -207,6 +207,7 @@ claude mcp add --transport http patchcompass https://patchcompass.example.com/mc
 `.env` で設定します。一覧は [.env.example](.env.example) を参照してください。
 
 - **`NVD_API_KEY`**: [無料で取得](https://nvd.nist.gov/developers/request-an-api-key)でき、取得が速くなります。
+- **`CVE_LIST_SYNC`**: `1` にすると、[CVE List](https://github.com/CVEProject/cvelistV5) も 10 分ごとに読みます。導入済みの製品を名指しする新しい CVE が、NVD に載る前に表示されます (NVD の取得は 2 時間ごと)。NVD の情報が届くと、そちらに置き換わります。既定はオフです。
 - **`SLACK_WEBHOOK_URL`**: 未設定なら通知しません。
 - **`APP_LANGUAGE`**: Slack 通知と MCP サーバーの言語。`en` (既定)、`ja`、`zh` のいずれか。変更後は `docker compose up -d` を実行します。
 - **製品の追加**: `backend/catalog/` に YAML を追加し、`docker compose restart api worker` を実行します。書式は [default.yaml](backend/catalog/default.yaml) を参照してください。

@@ -211,6 +211,7 @@ claude mcp add --transport http patchcompass https://patchcompass.example.com/mc
 各项设置写在 `.env` 中。完整列表参见 [.env.example](.env.example)。
 
 - **`NVD_API_KEY`**：[可免费申请](https://nvd.nist.gov/developers/request-an-api-key)；可加快数据获取速度。
+- **`CVE_LIST_SYNC`**：设为 `1` 后，还会每 10 分钟读取一次 [CVE List](https://github.com/CVEProject/cvelistV5)。涉及已安装产品的新 CVE 会在 NVD 收录之前显示（NVD 每 2 小时获取一次）。NVD 的记录到达后会将其替换。默认关闭。
 - **`SLACK_WEBHOOK_URL`**：未设置时不会发送任何通知。
 - **`APP_LANGUAGE`**：Slack 通知和 MCP 服务器所用的语言，`en`（默认）、`ja` 或 `zh`。修改后请运行 `docker compose up -d`。
 - **添加产品**：在 `backend/catalog/` 中添加一个 YAML 文件，然后运行 `docker compose restart api worker`。格式参见 [default.yaml](backend/catalog/default.yaml)。

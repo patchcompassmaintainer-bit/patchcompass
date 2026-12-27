@@ -404,6 +404,69 @@ def test_manual_upstream_is_kept_when_collected_version_differs(client, monkeypa
     assert query("SELECT i.version FROM installations i JOIN assets a ON a.id = asset_id WHERE a.name = 'srv-9'")[0]["version"] == "1.24.0"
 
 
+def test_cve_list_links_before_nvd_and_nvd_takes_over(client, monkeypatch):
+    from test_inputs import _cve_record
+
+    from app.db import pool
+    from app.sources import cvelist, nvd
+
+    add(client)
+    cve = "CVE-2099-7001"
+    query("UPDATE vulnerabilities SET nvd_status = 'Analyzed' WHERE cve_id = 'CVE-2099-0001' RETURNING 1")
+    record = _cve_record()
+    listing = {"fetchTime": "t1", "new": [{"cveId": cve, "githubLink": "https://evil.example/x"}, {"cveId": "nonsense"}],
+               "updated": [{"cveId": "CVE-2099-0001"}]}
+    asked = []
+
+    def get(http, url, **kw):
+        asked.append(url)
+        return type("R", (), {"json": lambda self: listing if url.endswith("/delta.json") else record})()
+
+    monkeypatch.setattr(cvelist, "get", get)
+    monkeypatch.setattr(cvelist, "_done", None)
+    assert cvelist.sync() == (1, "t1")
+    # Only the new record is fetched, from the address built here: NVD's own records and the list's links are left alone
+    assert asked[1:] == [cvelist.record_url(cve)]
+    assert query(f"SELECT via FROM product_vulnerabilities WHERE cve_id = '{cve}'")[0]["via"] == "cve"
+    found = [i for i in items(client) if i["cve_id"] == cve]
+    assert found and (found[0]["status"], found[0]["fixed_version"], found[0]["source"]) == ("affected", "1.30.9", "CNA")
+    assert cvelist.sync() == (0, "t1") and len(asked) == 3  # The same update is not read twice
+
+    record = _cve_record("Something Else")  # The publisher corrects the product: the link and the finding go
+    listing = {"fetchTime": "t2", "new": [], "updated": [{"cveId": cve}]}
+    assert cvelist.sync() == (0, "t2")
+    assert not query(f"SELECT 1 FROM product_vulnerabilities WHERE cve_id = '{cve}'")
+    assert not [i for i in items(client) if i["cve_id"] == cve]
+
+    record = _cve_record()
+    listing = {"fetchTime": "t3", "new": [], "updated": [{"cveId": cve}]}
+    assert cvelist.sync() == (1, "t3")
+    with pool.connection() as conn:  # NVD's record arrives and replaces it; the list no longer touches it
+        product = conn.execute("SELECT * FROM products WHERE slug = 'nginx'").fetchone()
+    theirs = {"id": cve, "published": "2026-12-25T03:18:11", "lastModified": "2026-12-25T03:18:11", "vulnStatus": "Received",
+              "descriptions": [{"lang": "en", "value": "From NVD"}],
+              "affected": [{"affectedData": record["containers"]["cna"]["affected"]}]}
+    monkeypatch.setattr(nvd, "_search", lambda http, params: iter([theirs] if "keywordSearch" in params else []))
+    monkeypatch.setattr(nvd, "pace", lambda: None)
+    product["nvd_synced_at"] = product["nvd_synced_at"] or query("SELECT now() AS t")[0]["t"]
+    product["nvd_full_synced_at"] = product["nvd_synced_at"]
+    assert nvd.sync_product(None, product) == 1
+    assert query(f"SELECT via FROM product_vulnerabilities WHERE cve_id = '{cve}'")[0]["via"] == "nvd"
+    listing = {"fetchTime": "t4", "new": [{"cveId": cve}], "updated": [{"cveId": cve}]}
+    before = len(asked)
+    assert cvelist.sync() == (0, "t4") and len(asked) == before + 1
+    assert query(f"SELECT description FROM vulnerabilities WHERE cve_id = '{cve}'")[0]["description"] == "From NVD"
+
+    record = _cve_record(state="REJECTED")  # A rejection of a record stored from the list removes it
+    query(f"UPDATE vulnerabilities SET nvd_status = NULL WHERE cve_id = '{cve}' RETURNING 1")
+    listing = {"fetchTime": "t5", "new": [], "updated": [{"cveId": cve}]}
+    assert cvelist.sync() == (0, "t5")
+    assert not query(f"SELECT 1 FROM product_vulnerabilities WHERE cve_id = '{cve}'")
+    assert not [i for i in items(client) if i["cve_id"] == cve]
+    query(f"DELETE FROM vulnerabilities WHERE cve_id = '{cve}' RETURNING 1")
+    query("UPDATE vulnerabilities SET nvd_status = NULL WHERE cve_id = 'CVE-2099-0001' RETURNING 1")
+
+
 def test_rejected_cve_is_not_linked_again(client):
     from app.db import pool
     from app.sources import nvd

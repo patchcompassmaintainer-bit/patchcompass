@@ -6,6 +6,7 @@ x-backend-env: &backend-env
   AUTH_MODE: ${AUTH_MODE:-local}
   INGEST_SECRET: ${INGEST_SECRET:-}
   NVD_API_KEY: ${NVD_API_KEY:-}
+  CVE_LIST_SYNC: ${CVE_LIST_SYNC:-}
   SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
   PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
   APP_LANGUAGE: ${APP_LANGUAGE:-en}

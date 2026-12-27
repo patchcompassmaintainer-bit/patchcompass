@@ -133,7 +133,7 @@ export const zh: Messages = {
   },
   dashboard: {
     title: "仪表盘",
-    sources: { nvd: "NVD / CVE", distro: "系统修复信息", osv: "OSV（库）", kev: "CISA KEV", epss: "EPSS", eol: "endoflife.date", jvn: "JVN / JVN iPedia" },
+    sources: { nvd: "NVD / CVE", cve: "CVE List（速报）", distro: "系统修复信息", osv: "OSV（库）", kev: "CISA KEV", epss: "EPSS", eol: "endoflife.date", jvn: "JVN / JVN iPedia" },
     noAssets: "尚无资产。{link}后即可开始匹配。", register: "登记资产",
     unsynced: (list) => `正在获取漏洞数据。以下产品尚未计入：${list}`,
     sourcesFailed: (list) => `部分数据源获取失败：${list}。数据可能不是最新的。`,
