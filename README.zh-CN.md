@@ -16,7 +16,7 @@
   ```
 
   Qwen Code、Codex 等支持 MCP 的其他助手也可以使用，参见[在其他助手中使用](#在其他助手中使用)。
-- **关注我们**：我们在 [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) 上发布新近被利用的漏洞和严重漏洞（附修复版本），以及版本发布消息（英文）。项目动态也发布在 [X](https://x.com/PatchCompassOSS)（日文）。
+- **关注我们**：我们在 [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) 上发布新近被利用的漏洞和严重漏洞（附修复版本），以及版本发布消息（英文）。项目动态也发布在 [X](https://x.com/PatchCompassOSS)（日文）和 [Threads](https://www.threads.com/@patchcompass)（繁体中文）。
 
 > [!NOTE]
 > 本项目尚处于早期开发阶段。

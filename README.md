@@ -14,7 +14,7 @@
   ```
 
   Codex, Qwen Code and other assistants that speak MCP can use it too: see [From other assistants](#from-other-assistants).
-- **Follow along**: newly exploited and critical vulnerabilities, with the fixed version, and release news on [Bluesky](https://bsky.app/profile/patchcompass.bsky.social). Project news is also on [X](https://x.com/PatchCompassOSS) (in Japanese).
+- **Follow along**: newly exploited and critical vulnerabilities, with the fixed version, and release news on [Bluesky](https://bsky.app/profile/patchcompass.bsky.social). Project news is also on [X](https://x.com/PatchCompassOSS) (in Japanese) and [Threads](https://www.threads.com/@patchcompass) (in Traditional Chinese).
 
 > [!NOTE]
 > This project is at an early stage of development.

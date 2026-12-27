@@ -14,7 +14,7 @@
   ```
 
   Codex や Qwen Code など、MCP に対応したほかのアシスタントからも使えます。[ほかのアシスタントから使う](#ほかのアシスタントから使う)を参照してください。
-- **フォローする**: 悪用が確認された脆弱性や深刻な脆弱性 (修正版つき) と、リリースのお知らせを [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) で発信しています (英語)。プロジェクトのお知らせは [X](https://x.com/PatchCompassOSS) でも発信しています (日本語)。
+- **フォローする**: 悪用が確認された脆弱性や深刻な脆弱性 (修正版つき) と、リリースのお知らせを [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) で発信しています (英語)。プロジェクトのお知らせは [X](https://x.com/PatchCompassOSS) (日本語) と [Threads](https://www.threads.com/@patchcompass) (繁体字中国語) でも発信しています。
 
 > [!NOTE]
 > 開発の初期段階です。
