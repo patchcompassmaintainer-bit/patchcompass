@@ -9,11 +9,13 @@
 ![PatchCompass：仪表盘、升级计划和漏洞详情](docs/images/demo.gif)
 
 - **[试用在线演示](https://patchcompass-web-892122857266.asia-northeast1.run.app)**：使用登录页面上显示的只读账户登录。演示环境运行在示例数据之上，随时可能被重置或下线。
-- **就同一份数据向 Claude 提问**：添加演示环境的只读 [MCP 服务器](#在-claude-中使用-mcp)，然后提问“What should I update first?”（我应该先更新什么？）
+- **就同一份数据向 Claude 提问**：添加演示环境的只读 [MCP 服务器](#在-claude-等-ai-助手中使用-mcp)，然后提问“What should I update first?”（我应该先更新什么？）
 
   ```sh
   claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
   ```
+
+  Qwen Code、Codex 等支持 MCP 的其他助手也可以使用，参见[在其他助手中使用](#在其他助手中使用)。
 - **关注我们**：我们在 [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) 上发布新近被利用的漏洞和严重漏洞（附修复版本），以及版本发布消息（英文）。项目动态也发布在 [X](https://x.com/PatchCompassOSS)（日文）。
 
 > [!NOTE]
@@ -39,7 +41,7 @@
 
 **4. 公开准确率，任何人都可以重新测量**。以厂商官方漏洞列表为基准测得的[结果](docs/accuracy.md)，以及所用的脚本，都包含在仓库中。
 
-此外还提供：基于已确认的在野利用（CISA KEV）、被利用概率（EPSS）和是否暴露在互联网上而给出的优先级与处理期限，产品和操作系统的支持终止日期，Slack 通知，来自 JVN 的日文安全公告，[带角色的成员管理](#成员与角色)，以及供 Claude 等 AI 助手使用的[只读 MCP 服务器](#在-claude-中使用-mcp)。
+此外还提供：基于已确认的在野利用（CISA KEV）、被利用概率（EPSS）和是否暴露在互联网上而给出的优先级与处理期限，产品和操作系统的支持终止日期，Slack 通知，来自 JVN 的日文安全公告，[带角色的成员管理](#成员与角色)，以及供 Claude 等 AI 助手使用的[只读 MCP 服务器](#在-claude-等-ai-助手中使用-mcp)。
 
 **5. 无需登记资产即可查询产品**。[只需输入产品名称](#查询产品)，就能看到相关漏洞和升级目标，内置目录之外的产品也可以查询。
 
@@ -168,7 +170,7 @@ ssh web-01 sh -s < scripts/collect.sh > web-01.csv
 
 使用 `AUTH_MODE=iap`（Google Cloud）时，用户以自己的 Google 账号登录，并按电子邮件地址添加；参见 [infra/gcp](infra/gcp/README.md)。
 
-## 在 Claude 中使用 (MCP)
+## 在 Claude 等 AI 助手中使用 (MCP)
 
 在运行 PatchCompass 的机器上执行以下命令：
 
@@ -205,6 +207,38 @@ claude mcp add --transport http patchcompass https://patchcompass.example.com/mc
 - `MCP_ALLOWED_HOSTS`（例如 `patchcompass.example.com`）会拒绝以任何其他主机名发起的请求。
 - 每个请求都是独立的：没有会话，因此服务重启时也不会有会话丢失。
 - 在之后的 `docker compose` 命令中（升级时的 `up -d --build`、`down`）请带上 `--profile mcp`，否则该服务会保持原样不变。
+
+### 在其他助手中使用
+
+服务器使用标准的 MCP 协议（标准输入输出和 Streamable HTTP），并不限于 Claude。下面的命令依据 2026 年 12 月时 [Qwen Code](https://qwenlm.github.io/qwen-code-docs/zh/users/features/mcp/) 和 [Codex](https://developers.openai.com/codex/mcp) 的文档编写，我们没有用这些工具实际运行过。上文的注意事项（只读、会发送给 AI 服务商的信息、共享的令牌）同样适用。
+
+在线演示：
+
+```sh
+qwen mcp add --scope user --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
+codex mcp add patchcompass-demo --url https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
+```
+
+在运行 PatchCompass 的机器上：
+
+```sh
+qwen mcp add --scope user patchcompass "$PWD/scripts/mcp.sh"
+codex mcp add patchcompass -- "$PWD/scripts/mcp.sh"
+```
+
+通过 HTTP 并使用令牌连接时，Qwen Code 写在 `~/.qwen/settings.json` 中，Codex 写在 `~/.codex/config.toml` 中（Codex 会从其中指定名称的环境变量读取令牌）：
+
+```json
+{"mcpServers": {"patchcompass": {"httpUrl": "https://patchcompass.example.com/mcp", "headers": {"Authorization": "Bearer <MCP_TOKEN>"}}}}
+```
+
+```toml
+[mcp_servers.patchcompass]
+url = "https://patchcompass.example.com/mcp"
+bearer_token_env_var = "PATCHCOMPASS_MCP_TOKEN"
+```
+
+其他读取 `mcpServers` 配置的助手（Cursor、Cline 等）也使用同样的地址或同样的 `scripts/mcp.sh` 命令；键名因工具而异，请查阅各工具的文档。
 
 ## 配置
 

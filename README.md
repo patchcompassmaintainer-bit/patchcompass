@@ -7,11 +7,13 @@
 ![PatchCompass: the dashboard, the upgrade plan and a vulnerability's details](docs/images/demo.gif)
 
 - **[Try the live demo](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: sign in with the view-only account shown on the sign-in page. It runs on sample data, and may be reset or taken down at any time.
-- **Ask Claude about the same data**: add the demo's read-only [MCP server](#use-it-from-claude-mcp), then ask "What should I update first?"
+- **Ask Claude about the same data**: add the demo's read-only [MCP server](#use-it-from-claude-and-other-ai-assistants-mcp), then ask "What should I update first?"
 
   ```sh
   claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
   ```
+
+  Codex, Qwen Code and other assistants that speak MCP can use it too: see [From other assistants](#from-other-assistants).
 - **Follow along**: newly exploited and critical vulnerabilities, with the fixed version, and release news on [Bluesky](https://bsky.app/profile/patchcompass.bsky.social). Project news is also on [X](https://x.com/PatchCompassOSS) (in Japanese).
 
 > [!NOTE]
@@ -37,7 +39,7 @@
 
 **4. Publishes its accuracy, and anyone can re-measure it.** The [results](docs/accuracy.md), measured against the vendors' official vulnerability lists, and the scripts used are included.
 
-It also offers priorities and due dates based on confirmed exploitation (CISA KEV), exploit probability (EPSS) and internet exposure, end-of-support dates for products and operating systems, Slack notifications, Japanese advisories from JVN, [members with roles](#members-and-roles), and a [read-only MCP server](#use-it-from-claude-mcp) for Claude and other AI assistants.
+It also offers priorities and due dates based on confirmed exploitation (CISA KEV), exploit probability (EPSS) and internet exposure, end-of-support dates for products and operating systems, Slack notifications, Japanese advisories from JVN, [members with roles](#members-and-roles), and a [read-only MCP server](#use-it-from-claude-and-other-ai-assistants-mcp) for Claude and other AI assistants.
 
 **5. Looks up products without registering assets.** [Just type a product name](#look-up-a-product) to see related vulnerabilities and upgrade targets, even for products outside the built-in catalog.
 
@@ -166,7 +168,7 @@ To add someone, an administrator opens **Members**, enters an ID, a display name
 
 With `AUTH_MODE=iap` (Google Cloud), people sign in with their Google account and are added by email address; see [infra/gcp](infra/gcp/README.md).
 
-## Use it from Claude (MCP)
+## Use it from Claude and other AI assistants (MCP)
 
 Run the following on the machine that hosts PatchCompass:
 
@@ -203,6 +205,38 @@ claude mcp add --transport http patchcompass https://patchcompass.example.com/mc
 - `MCP_ALLOWED_HOSTS` (for example `patchcompass.example.com`) refuses requests made under any other host name.
 - Each request stands alone: there are no sessions to lose when the service restarts.
 - Include `--profile mcp` in later `docker compose` commands (`up -d --build` when upgrading, `down`), or the service is left as it is.
+
+### From other assistants
+
+The server speaks standard MCP (standard input and output, and Streamable HTTP), so it is not tied to Claude. The commands below follow the documentation of [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) and [Codex](https://developers.openai.com/codex/mcp) as of December 2026; we have not run them with those tools ourselves. The notes above (read-only, what is sent to the AI provider, the shared token) apply in the same way.
+
+The public demo:
+
+```sh
+qwen mcp add --scope user --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
+codex mcp add patchcompass-demo --url https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
+```
+
+On the machine that hosts PatchCompass:
+
+```sh
+qwen mcp add --scope user patchcompass "$PWD/scripts/mcp.sh"
+codex mcp add patchcompass -- "$PWD/scripts/mcp.sh"
+```
+
+Over HTTP with the token, in `~/.qwen/settings.json` for Qwen Code and in `~/.codex/config.toml` for Codex (which reads the token from the environment variable named there):
+
+```json
+{"mcpServers": {"patchcompass": {"httpUrl": "https://patchcompass.example.com/mcp", "headers": {"Authorization": "Bearer <MCP_TOKEN>"}}}}
+```
+
+```toml
+[mcp_servers.patchcompass]
+url = "https://patchcompass.example.com/mcp"
+bearer_token_env_var = "PATCHCOMPASS_MCP_TOKEN"
+```
+
+Other assistants that read an `mcpServers` setting (Cursor, Cline and others) take the same address or the same `scripts/mcp.sh` command; the key names differ from tool to tool, so check the tool's documentation.
 
 ## Configuration
 

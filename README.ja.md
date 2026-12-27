@@ -7,11 +7,13 @@
 ![PatchCompass: ダッシュボード、更新計画、脆弱性の詳細](docs/images/demo.gif)
 
 - **[公開デモを試す](https://patchcompass-web-892122857266.asia-northeast1.run.app)**: ログイン画面に表示される閲覧専用アカウントで入れます。サンプルデータで動いており、予告なくリセットや停止をすることがあります。
-- **同じデータを Claude に聞く**: デモの [MCP サーバー](#claude-から使う-mcp) (読み取り専用) を追加して、「何から更新すべき?」と質問できます。
+- **同じデータを Claude に聞く**: デモの [MCP サーバー](#claude-などの-ai-アシスタントから使う-mcp) (読み取り専用) を追加して、「何から更新すべき?」と質問できます。
 
   ```sh
   claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
   ```
+
+  Codex や Qwen Code など、MCP に対応したほかのアシスタントからも使えます。[ほかのアシスタントから使う](#ほかのアシスタントから使う)を参照してください。
 - **フォローする**: 悪用が確認された脆弱性や深刻な脆弱性 (修正版つき) と、リリースのお知らせを [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) で発信しています (英語)。プロジェクトのお知らせは [X](https://x.com/PatchCompassOSS) でも発信しています (日本語)。
 
 > [!NOTE]
@@ -37,7 +39,7 @@
 
 **4. 精度を公開し、誰でも測り直せる。** 公式の脆弱性一覧を正解とした[検証結果](docs/accuracy.ja.md)と、そのスクリプトを同梱しています。
 
-そのほか、悪用の確認状況 (CISA KEV)・悪用確率 (EPSS)・外部公開の有無による優先度と期限、製品と OS のサポート終了日、Slack 通知、JVN の日本語情報、[ロールつきのメンバー管理](#メンバーとロール)、Claude などから使える[読み取り専用の MCP サーバー](#claude-から使う-mcp)があります。
+そのほか、悪用の確認状況 (CISA KEV)・悪用確率 (EPSS)・外部公開の有無による優先度と期限、製品と OS のサポート終了日、Slack 通知、JVN の日本語情報、[ロールつきのメンバー管理](#メンバーとロール)、Claude などから使える[読み取り専用の MCP サーバー](#claude-などの-ai-アシスタントから使う-mcp)があります。
 
 **5. 資産を登録せずに調べられる。** [製品名を入力するだけ](#製品を調べる)で、関連する脆弱性と更新先を表示します。初期カタログにない製品も調べられます。
 
@@ -164,7 +166,7 @@ CVE のページで、資産ごとに「対応中」または「見送り」を�
 
 `AUTH_MODE=iap` (Google Cloud) では、Google アカウントでログインし、メールアドレスでメンバーを登録します。[infra/gcp](infra/gcp/README.ja.md) を参照してください。
 
-## Claude から使う (MCP)
+## Claude などの AI アシスタントから使う (MCP)
 
 PatchCompass を動かしている端末で、次を実行します。
 
@@ -201,6 +203,38 @@ claude mcp add --transport http patchcompass https://patchcompass.example.com/mc
 - `MCP_ALLOWED_HOSTS` (例: `patchcompass.example.com`) を設定すると、それ以外のホスト名でのリクエストを拒否します。
 - リクエストは1つずつ独立しています。サービスを再起動しても、切れるセッションはありません。
 - 以後の `docker compose` コマンド (更新時の `up -d --build` や `down`) にも `--profile mcp` を付けます。付けないと、このサービスはそのまま残ります。
+
+### ほかのアシスタントから使う
+
+サーバーは標準の MCP (標準入出力と Streamable HTTP) で動くため、Claude 専用ではありません。以下のコマンドは、2026年12月時点の [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) と [Codex](https://developers.openai.com/codex/mcp) の文書に従ったもので、これらのツールでの動作は確認していません。上記の注意 (読み取り専用であること、AI の提供元に送られる情報、共有のトークン) は同じように当てはまります。
+
+公開デモ:
+
+```sh
+qwen mcp add --scope user --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
+codex mcp add patchcompass-demo --url https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
+```
+
+PatchCompass を動かしているマシン上:
+
+```sh
+qwen mcp add --scope user patchcompass "$PWD/scripts/mcp.sh"
+codex mcp add patchcompass -- "$PWD/scripts/mcp.sh"
+```
+
+トークンを使って HTTP でつなぐ場合。Qwen Code は `~/.qwen/settings.json`、Codex は `~/.codex/config.toml` に書きます (Codex は、そこに書いた名前の環境変数からトークンを読みます):
+
+```json
+{"mcpServers": {"patchcompass": {"httpUrl": "https://patchcompass.example.com/mcp", "headers": {"Authorization": "Bearer <MCP_TOKEN>"}}}}
+```
+
+```toml
+[mcp_servers.patchcompass]
+url = "https://patchcompass.example.com/mcp"
+bearer_token_env_var = "PATCHCOMPASS_MCP_TOKEN"
+```
+
+`mcpServers` の設定を読むほかのアシスタント (Cursor、Cline など) にも、同じアドレスか同じ `scripts/mcp.sh` コマンドを指定します。キーの名前はツールごとに違うため、各ツールの文書を確認してください。
 
 ## 設定
 
