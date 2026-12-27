@@ -3,7 +3,7 @@
 Notable changes to PatchCompass. Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, a minor
 release may change behaviour. To upgrade, see [Backup and upgrade](README.md#backup-and-upgrade).
 
-## [Unreleased]
+## [0.1.6] - 2026-12-27
 
 ### Added
 - `CVE_LIST_SYNC=1` also reads the CVE List (the CVE Program's own records) every 10 minutes. A new CVE that names an
