@@ -1,10 +1,12 @@
 """The CVE List: the CVE Program's own records, read before NVD relays them. Off unless CVE_LIST_SYNC is set.
 
-The list says what its latest update added and changed, several times an hour. New records that name an installed product
-are stored and judged right away; NVD's record replaces them when it arrives. An update this misses (the worker was busy,
-or it changed too much at once) is not fetched again: NVD brings those records as before.
+The list says what each update added and changed, several times an hour, and often more than once between two reads here.
+So a read takes every update since the last one, from the list's own log. New records that name an installed product are
+stored and judged right away; NVD's record replaces them when it arrives. Updates from before the worker started, and
+ones too far back in the log, are not fetched: NVD brings those records as before.
 """
 
+import json
 import logging
 import re
 
@@ -19,6 +21,8 @@ from .http import client, get
 log = logging.getLogger(__name__)
 BASE = "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves"
 MAX_RECORDS = 300  # A bulk change to old records is left to NVD
+LOG_BYTES = 256 * 1024  # The log is tens of megabytes, newest update first: its head holds the last few hours
+LOG_LIMIT = 4 * 1024 * 1024
 _ID = re.compile(r"CVE-(\d{4})-(\d{4,})")
 _ZONE = re.compile(r"(Z|[+-]\d\d:?\d\d)$")
 _CVSS = ("cvssV3_1", "cvssV4_0", "cvssV3_0", "cvssV2_0")  # The order NVD's records are read in
@@ -37,10 +41,18 @@ def sync() -> tuple[int, str]:
     with client() as http:
         delta = get(http, f"{BASE}/delta.json").json()
         stamp = delta.get("fetchTime") or ""
-        if stamp == _done:
-            return 0, stamp
-        new = [e.get("cveId") for e in delta.get("new") or []]
-        updated = [e.get("cveId") for e in delta.get("updated") or []]
+        if stamp == _done or (_done and stamp < _done):  # Nothing new, or a stale copy of the file
+            return 0, _done
+        updates, whole = [delta], True
+        if _done:  # The updates published between the last read and this one
+            try:
+                earlier, whole = missed(http, _done, stamp)
+                updates += earlier
+            except httpx.HTTPError as e:
+                log.warning("cve list: log not read, earlier updates left to NVD: %s", e)
+                whole = False
+        new = [e.get("cveId") for u in updates for e in u.get("new") or []]
+        updated = [e.get("cveId") for u in updates for e in u.get("updated") or []]
         with pool.connection() as conn:
             products = conn.execute(
                 "SELECT p.* FROM products p WHERE EXISTS (SELECT 1 FROM installations i WHERE i.product_id = p.id)").fetchall()
@@ -59,7 +71,42 @@ def sync() -> tuple[int, str]:
             linked += store(record, products)
     _done = stamp
     left = len(ids) - MAX_RECORDS
-    return linked, stamp + (f" (+{left} left to NVD)" if left > 0 and products else "")
+    notes = [f"{len(updates)} updates"] if len(updates) > 1 else []
+    notes += [f"+{left} left to NVD"] if left > 0 and products else []
+    notes += [] if whole else ["earlier updates left to NVD"]
+    return linked, stamp + (f" ({', '.join(notes)})" if notes else "")
+
+
+def missed(http: httpx.Client, since: str, upto: str) -> tuple[list[dict], bool]:
+    """The updates published after `since` and before `upto`, and whether the log was read back as far as `since`.
+
+    Only the head of the log is asked for, and more of it while that does not reach back far enough.
+    """
+    size = LOG_BYTES
+    while True:
+        res = get(http, f"{BASE}/deltaLog.json", headers={"Range": f"bytes=0-{size - 1}", "Accept-Encoding": "identity"})
+        entries, ended = _entries(res.content.decode("utf-8", "ignore"))
+        whole = ended or any((e.get("fetchTime") or "") <= since for e in entries)
+        if whole or size >= LOG_LIMIT:
+            return [e for e in entries if since < (e.get("fetchTime") or "") < upto], whole
+        size *= 4
+
+
+def _entries(text: str) -> tuple[list[dict], bool]:
+    """The complete entries at the start of a JSON list that may be cut off, and whether the list ended."""
+    decoder, entries, at = json.JSONDecoder(), [], text.find("[") + 1
+    while at:
+        while text[at:at + 1].isspace() or text[at:at + 1] == ",":
+            at += 1
+        if text[at:at + 1] == "]":
+            return entries, True
+        try:
+            entry, at = decoder.raw_decode(text, at)
+        except ValueError:
+            break
+        if isinstance(entry, dict):
+            entries.append(entry)
+    return entries, False
 
 
 def store(record: dict, products: list[dict]) -> int:

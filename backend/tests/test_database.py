@@ -419,6 +419,8 @@ def test_cve_list_links_before_nvd_and_nvd_takes_over(client, monkeypatch):
     asked = []
 
     def get(http, url, **kw):
+        if url.endswith("/deltaLog.json"):  # Nothing was published between the reads
+            return type("R", (), {"content": json.dumps([listing, {"fetchTime": "t0"}]).encode()})()
         asked.append(url)
         return type("R", (), {"json": lambda self: listing if url.endswith("/delta.json") else record})()
 
@@ -465,6 +467,56 @@ def test_cve_list_links_before_nvd_and_nvd_takes_over(client, monkeypatch):
     assert not [i for i in items(client) if i["cve_id"] == cve]
     query(f"DELETE FROM vulnerabilities WHERE cve_id = '{cve}' RETURNING 1")
     query("UPDATE vulnerabilities SET nvd_status = NULL WHERE cve_id = 'CVE-2099-0001' RETURNING 1")
+
+
+def test_cve_list_reads_the_updates_published_between_two_reads(client, monkeypatch):
+    from test_inputs import _cve_record
+
+    from app.sources import cvelist
+
+    add(client)
+    first, between, last = "CVE-2099-7101", "CVE-2099-7102", "CVE-2099-7103"
+    entry = lambda stamp, cve: {"fetchTime": stamp, "new": [{"cveId": cve}], "updated": []}  # noqa: E731
+    log = [entry("2026-12-27T22:38:05.126Z", first)]
+    ranges = []
+
+    def get(http, url, **kw):
+        if url.endswith("/delta.json"):
+            return type("R", (), {"json": lambda self: log[0]})()
+        if url.endswith("/deltaLog.json"):
+            ranges.append(kw["headers"]["Range"])
+            size = int(kw["headers"]["Range"].split("-")[1]) + 1
+            return type("R", (), {"content": json.dumps(log, indent=2).encode()[:size]})()
+        record = _cve_record()
+        record["cveMetadata"]["cveId"] = url.rsplit("/", 1)[1].removesuffix(".json")
+        return type("R", (), {"json": lambda self: record})()
+
+    monkeypatch.setattr(cvelist, "get", get)
+    monkeypatch.setattr(cvelist, "_done", None)
+    assert cvelist.sync() == (1, log[0]["fetchTime"]) and not ranges  # The first read takes the latest update only
+    log[:0] = [entry("2026-12-27T22:49:48.741Z", last), entry("2026-12-27T22:43:58.995Z", between)]
+    assert cvelist.sync() == (2, "2026-12-27T22:49:48.741Z (2 updates)")
+    assert {r["cve_id"] for r in query("SELECT cve_id FROM product_vulnerabilities WHERE cve_id LIKE 'CVE-2099-71%'")} == {
+        first, between, last}
+
+    # A log whose head does not reach back to the last read: more of it is asked for, up to a limit
+    monkeypatch.setattr(cvelist, "LOG_BYTES", 600)
+    monkeypatch.setattr(cvelist, "LOG_LIMIT", 2400)
+    ranges.clear()
+    log[:0] = [entry(f"2026-12-27T23:{m:02}:00.000Z", "nonsense") for m in range(40, 0, -1)]
+    result = cvelist.sync()
+    assert result[1].endswith("earlier updates left to NVD)") and ranges == ["bytes=0-599", "bytes=0-2399"]
+    assert cvelist.sync() == (0, "2026-12-27T23:40:00.000Z")
+    query("DELETE FROM vulnerabilities WHERE cve_id LIKE 'CVE-2099-71%' RETURNING 1")
+
+
+def test_cve_list_log_cut_off_mid_entry():
+    from app.sources import cvelist
+
+    text = json.dumps([{"fetchTime": "b", "new": [{"cveId": "x"}]}, {"fetchTime": "a"}], indent=2)
+    assert cvelist._entries(text) == ([{"fetchTime": "b", "new": [{"cveId": "x"}]}, {"fetchTime": "a"}], True)
+    assert cvelist._entries(text[:-20]) == ([{"fetchTime": "b", "new": [{"cveId": "x"}]}], False)
+    assert cvelist._entries("") == ([], False) and cvelist._entries("<html>") == ([], False)
 
 
 def test_rejected_cve_is_not_linked_again(client):
