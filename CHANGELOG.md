@@ -3,6 +3,13 @@
 Notable changes to PatchCompass. Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, a minor
 release may change behaviour. To upgrade, see [Backup and upgrade](README.md#backup-and-upgrade).
 
+## [0.1.7] - 2026-12-28
+
+### Fixed
+- With `CVE_LIST_SYNC=1`, updates to the CVE List published between two reads were skipped, because only the latest
+  update was read each time; about one new CVE in four arrived through NVD instead, later. Every update since the last
+  read is now read, from the head of the list's own log. The first read after a start still takes the latest update only.
+
 ## [0.1.6] - 2026-12-27
 
 ### Added
