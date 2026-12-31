@@ -1,7 +1,7 @@
 # Changelog
 
 Notable changes to PatchCompass. Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, a minor
-release may change behaviour. To upgrade, see [Backup and upgrade](README.md#backup-and-upgrade).
+release may change behaviour. To upgrade, see [Backup and upgrade](docs/operations.md#backup-and-upgrade).
 
 ## [0.1.7] - 2026-12-28
 

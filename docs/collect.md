@@ -5,7 +5,7 @@
 `scripts/collect.sh` can send a server's package inventory to PatchCompass. It does not run as a daemon and does not need root. Supported OSes are Ubuntu, Debian, RHEL, AlmaLinux and Rocky Linux; sending requires `curl`.
 
 > [!IMPORTANT]
-> Always use HTTPS. By default PatchCompass accepts connections only from its own machine, so first set it up as described in [Exposing it inside your organization](../README.md#exposing-it-inside-your-organization).
+> Always use HTTPS. By default PatchCompass accepts connections only from its own machine, so first set it up as described in [Exposing it inside your organization](operations.md#exposing-it-inside-your-organization).
 
 ## 1. Enable the endpoint
 

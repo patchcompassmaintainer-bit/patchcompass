@@ -36,7 +36,7 @@ terraform apply
 
 ## MCP サーバー
 
-`mcp = true` にすると、[読み取り専用の MCP サーバー](../../README.ja.md#別の端末から使う-http)を Cloud Run サービスとして追加します。Claude などの AI アシスタントから PatchCompass を調べられます。
+`mcp = true` にすると、[読み取り専用の MCP サーバー](../../docs/mcp.ja.md#別の端末から使う-http)を Cloud Run サービスとして追加します。Claude などの AI アシスタントから PatchCompass を調べられます。
 
 ```sh
 claude mcp add --transport http patchcompass "$(terraform output -raw mcp_url)" --header "Authorization: Bearer $(terraform output -raw mcp_token)"

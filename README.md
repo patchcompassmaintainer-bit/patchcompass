@@ -13,9 +13,6 @@
   claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
   ```
 
-  Codex, Qwen Code and other assistants that speak MCP can use it too: see [From other assistants](#from-other-assistants).
-- **Follow along**: newly exploited and critical vulnerabilities, with the fixed version, and release news on [Bluesky](https://bsky.app/profile/patchcompass.bsky.social). Project news is also on [X](https://x.com/PatchCompassOSS) (in Japanese) and [Threads](https://www.threads.com/@patchcompass) (in Traditional Chinese).
-
 > [!NOTE]
 > This project is at an early stage of development.
 
@@ -37,19 +34,21 @@
 
 **3. Says "undetermined" when it does not know.** Every result comes with its reason and source.
 
-**4. Publishes its accuracy, and anyone can re-measure it.** The [results](docs/accuracy.md), measured against the vendors' official vulnerability lists, and the scripts used are included.
-
-It also offers priorities and due dates based on confirmed exploitation (CISA KEV), exploit probability (EPSS) and internet exposure, end-of-support dates for products and operating systems, Slack notifications, Japanese advisories from JVN, [members with roles](#members-and-roles), and a [read-only MCP server](#use-it-from-claude-and-other-ai-assistants-mcp) for Claude and other AI assistants.
+**4. Publishes its accuracy, and anyone can re-measure it.** On official builds of six products (nginx, Tomcat, PostgreSQL, Apache HTTP Server, OpenSSL and Node.js), of 1,321 affected cases 1,310 matched, 6 were missed and 5 were undetermined, with 24 false positives (20 December 2026). The [full results](docs/accuracy.md), measured against the vendors' official vulnerability lists, and the scripts used are included.
 
 **5. Looks up products without registering assets.** [Just type a product name](#look-up-a-product) to see related vulnerabilities and upgrade targets, even for products outside the built-in catalog.
 
 **6. Checks application libraries too.** It [imports the libraries an application uses](#check-application-libraries), such as Next.js, from lock files or SBOMs and matches them against OSV.
 
+It also offers priorities and due dates based on confirmed exploitation (CISA KEV), exploit probability (EPSS) and internet exposure, end-of-support dates for products and operating systems, Slack notifications, Japanese advisories from JVN, [members with roles](#members-and-roles), and a [read-only MCP server](#use-it-from-claude-and-other-ai-assistants-mcp) for Claude and other AI assistants.
+
 The web UI is available in English (default), Japanese and Simplified Chinese, with light and dark themes. See [Language](#language).
 
 ### When another tool fits better
 
-Depending on your goal, these tools may suit you better. They can also be used alongside PatchCompass.
+Scanners such as Trivy and Vuls report the vulnerabilities in what is installed now, usually with the version that fixes each one. PatchCompass answers the next question: for each version you could move to, which vulnerabilities go away, which remain and which newly apply, and until when that version is supported. It covers a short list of middleware, not every package.
+
+So, depending on your goal, these tools may suit you better. They can also be used alongside PatchCompass.
 
 | Goal | Options |
 |---|---|
@@ -142,31 +141,9 @@ On a CVE page, you can mark each asset as "In progress" or "Risk accepted". Acce
 
 ## Members and roles
 
-Each person signs in with their own ID and password. The first administrator comes from `INITIAL_ADMIN_ID` and `INITIAL_ADMIN_PASSWORD` in `.env`, and is created only while there are no members; changing `.env` later does not change existing members. After the first sign-in, change that password on **Account**, so that the one written in `.env` no longer works.
+Each person signs in with their own ID and password, as a viewer, an editor or an administrator. The first administrator comes from `INITIAL_ADMIN_ID` and `INITIAL_ADMIN_PASSWORD` in `.env`; change that password on **Account** after the first sign-in.
 
-| Role | Can do |
-|---|---|
-| Viewer | View everything except member management |
-| Editor | Also add, change and delete assets and apps, add products, record decisions, and start a data update |
-| Administrator | Also delete products and manage members |
-
-To add someone, an administrator opens **Members**, enters an ID, a display name and a role, and sends the invitation shown on screen to that person. It contains the address, the ID and an initial password that works for 7 days; on first sign-in the person sets their own password (12 characters or more). The initial password is shown only once. If someone forgets their password or it expires, an administrator issues a new initial password on their member page.
-
-- To stop someone signing in, disable them; they are signed out at once. Disabled members can be deleted. The audit log keeps their ID.
-- Administrators cannot change their own role or status, so at least one active administrator always remains.
-- Failed sign-ins are counted over 15 minutes, and further tries are refused for up to 15 minutes after:
-  - 10 failures for the same ID from the same address. Without a reverse proxy and `TRUSTED_PROXY_HOPS`, all addresses count as one, so this is 10 failures for the ID from anyone.
-  - 50 failures for the same ID from any addresses, or 50 failures from the same address for any IDs.
-
-  So someone on your network can keep a member out by failing on purpose. A new initial password from an administrator ends the lock.
-- If an administrator is locked out or forgets their password, run `./scripts/reset-password.sh ID` on the host (the stack must be running; not for `AUTH_MODE=iap`). It prints a new initial password and ends the lock.
-- Changing your password signs you out in your other browsers. Ten wrong entries of the current password stop the change form for 15 minutes.
-- The audit log has no page yet. To read it: `docker compose exec db psql -U patchcompass -c "SELECT at, actor, action, detail FROM audit_logs ORDER BY id DESC LIMIT 50"`. It is never trimmed automatically.
-- IDs are not recycled safely: audit logs and decisions record the ID as text, so a new member given a former member's ID appears under the same name.
-- Sessions end after 12 hours without use, and after 7 days at most.
-- Automatic reports from servers (`/ingest`) and the MCP server do not use members: reports carry a token per asset, the MCP server runs with your access to Docker on the host, and over HTTP it takes one shared token.
-
-With `AUTH_MODE=iap` (Google Cloud), people sign in with their Google account and are added by email address; see [infra/gcp](infra/gcp/README.md).
+Inviting people, what each role can do, the limits on failed sign-ins and password resets are described in [docs/members.md](docs/members.md).
 
 ## Use it from Claude and other AI assistants (MCP)
 
@@ -176,67 +153,12 @@ Run the following on the machine that hosts PatchCompass:
 claude mcp add --scope user patchcompass -- "$PWD/scripts/mcp.sh"
 ```
 
-You can then ask questions such as "What should I update first?" or "Which PostgreSQL line should I move to?". In Claude Desktop, add `{"patchcompass": {"command": "/absolute/path/scripts/mcp.sh"}}` to `mcpServers` in the configuration file.
+You can then ask questions such as "What should I update first?" or "Which PostgreSQL line should I move to?".
 
-- It is read-only: it cannot register or delete assets, and it connects to the database read-only.
-- It runs inside the running container over standard input and output, so it opens no ports. Only people who can use Docker on this machine can use it.
-- Its wording (reasons for results and so on) follows `APP_LANGUAGE` in `.env`: `en` (default), `ja` or `zh`.
+- It is read-only, and opens no ports: it runs inside the running container over standard input and output.
 - **Depending on the question, asset names, owners, versions and vulnerabilities are sent to the AI provider.** Check your organization's policies before using it.
 
-### From other machines (HTTP)
-
-To let people on other machines use the same tools, run the MCP server over HTTP. Add two values to `.env`, then start the `mcp` service, which is not started by default:
-
-```sh
-echo "MCP_TOKEN=$(openssl rand -hex 32)" >> .env        # what assistants must send
-echo "MCP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env  # for a database role that can only read
-docker compose --profile mcp up -d
-```
-
-It listens on `127.0.0.1:8001` at the path `/mcp`. Put your TLS reverse proxy in front of it, as for the web, and give people the address and the token:
-
-```sh
-claude mcp add --transport http patchcompass https://patchcompass.example.com/mcp --header "Authorization: Bearer <MCP_TOKEN>"
-```
-
-- **The token is one shared secret, not a member.** Anyone who has it can read what the tools return (assets, versions, vulnerabilities, decisions), whatever their role in the web UI, and calls are not recorded per person. To withdraw access, change `MCP_TOKEN` and run the `up` command again. The server does not start without a token of at least 32 characters.
-- It connects to the database as the role `patchcompass_mcp`, which the api creates when `MCP_DB_PASSWORD` is set. The role can only read, and cannot see members, sessions or the audit log. Without `MCP_DB_PASSWORD` it uses the application's own role with read-only transactions.
-- `MCP_RATE_LIMIT_PER_MINUTE` limits each client address (0 = no limit, the default): that many requests per minute, ten times as many per hour, and four times as many per minute from all addresses together; more are answered with `429`. It needs `TRUSTED_PROXY_HOPS`, like the web's limit. A question to an assistant makes 1 to 15 requests.
-- `MCP_ALLOWED_HOSTS` (for example `patchcompass.example.com`) refuses requests made under any other host name.
-- Each request stands alone: there are no sessions to lose when the service restarts.
-- Include `--profile mcp` in later `docker compose` commands (`up -d --build` when upgrading, `down`), or the service is left as it is.
-
-### From other assistants
-
-The server speaks standard MCP (standard input and output, and Streamable HTTP), so it is not tied to Claude. The commands below follow the documentation of [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) and [Codex](https://developers.openai.com/codex/mcp) as of December 2026; we have not run them with those tools ourselves. The notes above (read-only, what is sent to the AI provider, the shared token) apply in the same way.
-
-The public demo:
-
-```sh
-qwen mcp add --scope user --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
-codex mcp add patchcompass-demo --url https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
-```
-
-On the machine that hosts PatchCompass:
-
-```sh
-qwen mcp add --scope user patchcompass "$PWD/scripts/mcp.sh"
-codex mcp add patchcompass -- "$PWD/scripts/mcp.sh"
-```
-
-Over HTTP with the token, in `~/.qwen/settings.json` for Qwen Code and in `~/.codex/config.toml` for Codex (which reads the token from the environment variable named there):
-
-```json
-{"mcpServers": {"patchcompass": {"httpUrl": "https://patchcompass.example.com/mcp", "headers": {"Authorization": "Bearer <MCP_TOKEN>"}}}}
-```
-
-```toml
-[mcp_servers.patchcompass]
-url = "https://patchcompass.example.com/mcp"
-bearer_token_env_var = "PATCHCOMPASS_MCP_TOKEN"
-```
-
-Other assistants that read an `mcpServers` setting (Cursor, Cline and others) take the same address or the same `scripts/mcp.sh` command; the key names differ from tool to tool, so check the tool's documentation.
+Claude Desktop, use from other machines over HTTP, and Codex, Qwen Code and other assistants that speak MCP are covered in [docs/mcp.md](docs/mcp.md).
 
 ## Configuration
 
@@ -254,58 +176,11 @@ The web UI is in English by default, and also comes in Japanese and Simplified C
 
 The menu next to it switches between the light and the dark theme. Until you choose, the page follows your device's setting; the choice is stored in the `theme` cookie for one year.
 
-### Exposing it inside your organization
+### Running it for a team
 
-An asset list is a map of your weak points for an attacker. **Do not expose PatchCompass to the internet.**
+An asset list is a map of your weak points for an attacker. **Do not expose PatchCompass to the internet.** By default it accepts connections only from this machine.
 
-By default it accepts connections only from this machine. To make it available internally, put a TLS reverse proxy in front of it and set `PUBLIC_URL`. The proxy must pass the original host name; otherwise pages load but registering and deleting fail. Example for nginx:
-
-```nginx
-location / {
-  proxy_pass http://127.0.0.1:3000;
-  proxy_set_header Host $http_host;   # keeps the port, which the cross-site check compares
-  proxy_set_header X-Forwarded-Proto $scheme;
-  proxy_set_header X-Forwarded-For $remote_addr;
-  client_max_body_size 3m;
-}
-```
-
-Also set these in `.env`:
-
-- **`PUBLIC_URL`**: the address people open (e.g. `https://patchcompass.example.internal`). Invitations to new members link to it, and with `https://` the sign-in cookie is HTTPS-only. Set it only once that address works: with an `https://` value, signing in over plain `http://` returns to the sign-in page, because browsers drop the cookie.
-- **`TRUSTED_PROXY_HOPS=1`**: tells PatchCompass that one reverse proxy of yours sets `X-Forwarded-For`, so failed sign-ins are limited per person's address. Leave it at `0` without a proxy; the header is then ignored, because anyone could write it.
-- **`RATE_LIMIT_PER_MINUTE`** (optional): the number of requests one address may make per minute; more are answered with `429`. Sign-in attempts are limited to 10 per minute as well. It needs `TRUSTED_PROXY_HOPS`, and counts in the memory of the web container. `0` (the default) means no limit.
-
-To show PatchCompass to the public as a demo, set `DEMO_ACCOUNT` and `DEMO_PASSWORD` too. That member is a viewer whose ID and password are printed on the sign-in page; its password and role cannot be changed in the app, and a banner tells visitors that the data is sample data. Use it only with data you are willing to publish, together with `RATE_LIMIT_PER_MINUTE`.
-
-An example deployment on Google Cloud (with SSO through IAP, or as a public demo) is in [infra/gcp](infra/gcp/README.md).
-
-### Backup and upgrade
-
-Back up (the dump contains everything, including members and their password hashes):
-
-```sh
-docker compose exec -T db pg_dump -U patchcompass -Fc patchcompass > patchcompass.dump
-```
-
-Upgrade, after taking a backup:
-
-```sh
-git fetch --tags && git checkout vX.Y.Z                  # the release you want, from CHANGELOG.md (git pull instead follows unreleased changes)
-docker compose build --pull && docker compose pull db   # also pick up base image fixes
-docker compose up -d                                     # database changes are applied at startup
-```
-
-Restore. This replaces all current data, so members, passwords and sessions go back to what they were at the time of the dump. The database is emptied first, because tables added by a newer version would otherwise stay behind and stop the api from starting:
-
-```sh
-docker compose stop api worker web
-docker compose exec -T db psql -U patchcompass -d patchcompass -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-docker compose exec -T db pg_restore -U patchcompass -d patchcompass --no-owner --single-transaction < patchcompass.dump
-docker compose up -d
-```
-
-Run a restored dump with the same version of PatchCompass that made it, or a newer one. The running version is shown in the page footer. To go back to an older version after an upgrade, check out its tag and restore the dump taken before the upgrade.
+[docs/operations.md](docs/operations.md) describes how to put it behind a TLS reverse proxy for use inside your organization, and how to back up, upgrade and restore. An example deployment on Google Cloud is in [infra/gcp](infra/gcp/README.md).
 
 ## Limitations
 
@@ -337,6 +212,10 @@ Matching accuracy and how it is measured are described in [docs/accuracy.md](doc
 | [OSV](https://osv.dev/) | Vulnerabilities in application libraries | 2 hours (and right after import) |
 
 This product uses the NVD API but is not endorsed or certified by the NVD. Follow each provider's terms of use for its data. Asset details are never sent to the sources, but the queries to NVD and OSV reveal the registered products, the products you looked up, the kinds of OS, and the libraries your applications use.
+
+## Follow along
+
+Newly exploited and critical vulnerabilities, with the fixed version, and release news are posted on [Bluesky](https://bsky.app/profile/patchcompass.bsky.social). Project news is also on [X](https://x.com/PatchCompassOSS) (in Japanese) and [Threads](https://www.threads.com/@patchcompass) (in Traditional Chinese).
 
 ## Development
 

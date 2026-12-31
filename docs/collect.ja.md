@@ -5,7 +5,7 @@
 `scripts/collect.sh` は、サーバーのパッケージ情報を PatchCompass へ送れます。常駐せず、root 権限も不要です。対応 OS は Ubuntu、Debian、RHEL、AlmaLinux、Rocky Linux で、送信には `curl` が必要です。
 
 > [!IMPORTANT]
-> 通信には必ず HTTPS を使ってください。既定の設定ではこの端末からしか接続できないため、先に README の[「社内に公開する場合」](../README.ja.md#社内に公開する場合)を設定します。
+> 通信には必ず HTTPS を使ってください。既定の設定ではこの端末からしか接続できないため、先に [「社内に公開する場合」](operations.ja.md#社内に公開する場合)を設定します。
 
 ## 1. 受け付けを有効にする
 

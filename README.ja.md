@@ -13,9 +13,6 @@
   claude mcp add --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
   ```
 
-  Codex や Qwen Code など、MCP に対応したほかのアシスタントからも使えます。[ほかのアシスタントから使う](#ほかのアシスタントから使う)を参照してください。
-- **フォローする**: 悪用が確認された脆弱性や深刻な脆弱性 (修正版つき) と、リリースのお知らせを [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) で発信しています (英語)。プロジェクトのお知らせは [X](https://x.com/PatchCompassOSS) (日本語) と [Threads](https://www.threads.com/@patchcompass) (繁体字中国語) でも発信しています。
-
 > [!NOTE]
 > 開発の初期段階です。
 
@@ -37,17 +34,19 @@
 
 **3. 分からないものは「判定不能」と言う。** 根拠と情報源を必ず添えます。
 
-**4. 精度を公開し、誰でも測り直せる。** 公式の脆弱性一覧を正解とした[検証結果](docs/accuracy.ja.md)と、そのスクリプトを同梱しています。
-
-そのほか、悪用の確認状況 (CISA KEV)・悪用確率 (EPSS)・外部公開の有無による優先度と期限、製品と OS のサポート終了日、Slack 通知、JVN の日本語情報、[ロールつきのメンバー管理](#メンバーとロール)、Claude などから使える[読み取り専用の MCP サーバー](#claude-などの-ai-アシスタントから使う-mcp)があります。
+**4. 精度を公開し、誰でも測り直せる。** 公式版の 6 製品 (nginx、Tomcat、PostgreSQL、Apache HTTP Server、OpenSSL、Node.js) では、正解 1,321 件のうち一致が 1,310 件、見落としが 6 件、判定不能が 5 件で、過検知は 24 件でした (2026年12月20日時点)。公式の脆弱性一覧を正解とした[検証結果の全体](docs/accuracy.ja.md)と、そのスクリプトを同梱しています。
 
 **5. 資産を登録せずに調べられる。** [製品名を入力するだけ](#製品を調べる)で、関連する脆弱性と更新先を表示します。初期カタログにない製品も調べられます。
 
 **6. アプリのライブラリも調べられる。** Next.js などアプリが使うライブラリを、[ロックファイルや SBOM から取り込み](#アプリのライブラリを調べる)、OSV の情報で照合します。
 
+そのほか、悪用の確認状況 (CISA KEV)・悪用確率 (EPSS)・外部公開の有無による優先度と期限、製品と OS のサポート終了日、Slack 通知、JVN の日本語情報、[ロールつきのメンバー管理](#メンバーとロール)、Claude などから使える[読み取り専用の MCP サーバー](#claude-などの-ai-アシスタントから使う-mcp)があります。
+
 ### 別のツールが向く場合
 
-目的によっては、次のツールのほうが適しています。併用もできます。
+Trivy や Vuls などのスキャナーは、いま入っているものの脆弱性を一覧にし、多くは脆弱性ごとの修正版も示します。PatchCompass が答えるのは、その次の問いです。更新先の候補ごとに、どの脆弱性が消え、どれが残り、どれが新たに該当するか、その版がいつまでサポートされるかを比べます。対象は全パッケージではなく、限られたミドルウェアです。
+
+そのため、目的によっては次のツールのほうが適しています。併用もできます。
 
 | 目的 | 候補 |
 |---|---|
@@ -140,31 +139,9 @@ CVE のページで、資産ごとに「対応中」または「見送り」を�
 
 ## メンバーとロール
 
-利用者はそれぞれ自分の ID とパスワードでログインします。最初の管理者は `.env` の `INITIAL_ADMIN_ID` と `INITIAL_ADMIN_PASSWORD` から作られます。作られるのはメンバーが1人もいないときだけで、あとで `.env` を変えても既存のメンバーは変わりません。最初のログインのあと、**アカウント** 画面でそのパスワードを変更してください。`.env` に書かれたパスワードが使えなくなります。
+利用者はそれぞれ自分の ID とパスワードでログインします。ロールは閲覧者、編集者、管理者の 3 つです。最初の管理者は `.env` の `INITIAL_ADMIN_ID` と `INITIAL_ADMIN_PASSWORD` から作られます。最初のログインのあと、**アカウント** 画面でそのパスワードを変更してください。
 
-| ロール | できること |
-|---|---|
-| 閲覧者 | メンバー管理以外のすべての画面を見る |
-| 担当者 | 加えて、資産とアプリの登録・変更・削除、製品の追加、判断の記録、データ更新の開始 |
-| 管理者 | 加えて、製品の削除とメンバーの管理 |
-
-メンバーを追加するときは、管理者が **メンバー** 画面で ID、表示名、ロールを入力し、画面に表示される案内文を本人に送ります。案内文には、URL、ID、7日間有効な初期パスワードが入っています。本人は初回ログイン時に自分のパスワード (12文字以上) を設定します。初期パスワードは一度しか表示されません。パスワードを忘れたときや期限が切れたときは、管理者がメンバーのページで初期パスワードを再発行します。
-
-- ログインを止めるときは、メンバーを無効にします。ログイン中の画面からもすぐにログアウトされます。無効にしたメンバーは削除できます。監査ログには ID が残ります。
-- 管理者は自分自身のロールと状態を変更できないため、有効な管理者が必ず1人以上残ります。
-- ログインの失敗は15分間で数えます。次のどれかに達すると、最長15分間ログインを受け付けません。
-  - 同じアドレスから同じ ID で10回。リバースプロキシと `TRUSTED_PROXY_HOPS` の設定がなければ、すべてのアドレスを1つとして数えるため、誰からの失敗でもその ID で10回です。
-  - 同じ ID で、どのアドレスからでも合計50回。または、同じアドレスから、どの ID でも合計50回。
-
-  そのため、社内の誰かがわざと失敗を続けると、メンバーを締め出せます。管理者が初期パスワードを再発行すると、ロックは解除されます。
-- 管理者が締め出されたときやパスワードを忘れたときは、ホストで `./scripts/reset-password.sh ID` を実行します (スタックが起動している必要があります。`AUTH_MODE=iap` では使えません)。新しい初期パスワードが表示され、ロックも解除されます。
-- パスワードを変更すると、ほかのブラウザーではログアウトされます。現在のパスワードを10回間違えると、変更フォームは15分間使えません。
-- 監査ログを見る画面はまだありません。次のコマンドで読めます: `docker compose exec db psql -U patchcompass -c "SELECT at, actor, action, detail FROM audit_logs ORDER BY id DESC LIMIT 50"`。監査ログは自動では削除されません。
-- ID の再利用には注意が必要です。監査ログと判断の記録は ID を文字列で持つため、以前のメンバーと同じ ID を新しいメンバーに付けると、同じ名前で表示されます。
-- ログイン状態は、12時間操作がないか、最長7日で切れます。
-- サーバーからの自動送信 (`/ingest`) と MCP サーバーはメンバーを使いません。自動送信は資産ごとのトークンで、MCP サーバーはホストの Docker を操作できる権限で動き、HTTP で使う場合は共有のトークン1つで認証します。
-
-`AUTH_MODE=iap` (Google Cloud) では、Google アカウントでログインし、メールアドレスでメンバーを登録します。[infra/gcp](infra/gcp/README.ja.md) を参照してください。
+メンバーの招待、ロールごとにできること、ログイン失敗の制限、パスワードの再発行は [docs/members.ja.md](docs/members.ja.md) を参照してください。
 
 ## Claude などの AI アシスタントから使う (MCP)
 
@@ -174,67 +151,12 @@ PatchCompass を動かしている端末で、次を実行します。
 claude mcp add --scope user patchcompass -- "$PWD/scripts/mcp.sh"
 ```
 
-「何から更新すべき?」「PostgreSQL はどの系列に移るのがよい?」のように質問できます。Claude Desktop では、設定ファイルの `mcpServers` に `{"patchcompass": {"command": "/絶対パス/scripts/mcp.sh"}}` を追加します。
+「何から更新すべき?」「PostgreSQL はどの系列に移るのがよい?」のように質問できます。
 
-- 回答の文言 (判定の理由など) は `.env` の `APP_LANGUAGE` に従います。既定は英語 (`en`) で、`ja` にすると日本語、`zh` にすると簡体字中国語になります。
-- 参照専用で、資産の登録や削除はできません。DB にも読み取り専用で接続します。
-- 起動中のコンテナ内で標準入出力を使って動くため、ポートは開きません。この端末で Docker を操作できる人だけが使えます。
+- 参照専用で、ポートも開きません。起動中のコンテナ内で、標準入出力を使って動きます。
 - **質問に応じて、資産名・担当・バージョン・脆弱性が AI の提供元に送られます。** 社内の規程を確認してから使ってください。
 
-### 別の端末から使う (HTTP)
-
-ほかの端末の人にも同じツールを使ってもらうには、MCP サーバーを HTTP で動かします。`.env` に値を2つ加えてから、`mcp` サービスを起動します。このサービスは既定では起動しません。
-
-```sh
-echo "MCP_TOKEN=$(openssl rand -hex 32)" >> .env        # AI アシスタントが送るトークン
-echo "MCP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env  # 読み取りしかできない DB ロール用
-docker compose --profile mcp up -d
-```
-
-`127.0.0.1:8001` のパス `/mcp` で待ち受けます。画面と同じく TLS のリバースプロキシを前段に置き、利用者にアドレスとトークンを伝えます。
-
-```sh
-claude mcp add --transport http patchcompass https://patchcompass.example.com/mcp --header "Authorization: Bearer <MCP_TOKEN>"
-```
-
-- **トークンは共有の秘密1つで、メンバーとは別です。** トークンを持つ人は、画面でのロールに関係なく、ツールが返す内容 (資産、バージョン、脆弱性、判断) を読めます。誰が呼び出したかは記録されません。利用をやめさせるには、`MCP_TOKEN` を変えて上の `up` をもう一度実行します。32文字以上のトークンがないと、サーバーは起動しません。
-- DB には `patchcompass_mcp` というロールで接続します。`MCP_DB_PASSWORD` を設定すると、api が起動時に作ります。このロールは読み取りしかできず、メンバー・ログイン状態・監査ログは見えません。`MCP_DB_PASSWORD` がない場合は、アプリ本体のロールで、読み取り専用のトランザクションを使います。
-- `MCP_RATE_LIMIT_PER_MINUTE` で、アドレスごとの回数を制限できます (0 = 制限なし、既定)。1分あたりその回数、1時間あたりその10倍、全アドレス合計で1分あたりその4倍までで、超えた分には `429` を返します。画面の制限と同じく `TRUSTED_PROXY_HOPS` が必要です。AI アシスタントへの質問1つで、1〜15回のリクエストになります。
-- `MCP_ALLOWED_HOSTS` (例: `patchcompass.example.com`) を設定すると、それ以外のホスト名でのリクエストを拒否します。
-- リクエストは1つずつ独立しています。サービスを再起動しても、切れるセッションはありません。
-- 以後の `docker compose` コマンド (更新時の `up -d --build` や `down`) にも `--profile mcp` を付けます。付けないと、このサービスはそのまま残ります。
-
-### ほかのアシスタントから使う
-
-サーバーは標準の MCP (標準入出力と Streamable HTTP) で動くため、Claude 専用ではありません。以下のコマンドは、2026年12月時点の [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) と [Codex](https://developers.openai.com/codex/mcp) の文書に従ったもので、これらのツールでの動作は確認していません。上記の注意 (読み取り専用であること、AI の提供元に送られる情報、共有のトークン) は同じように当てはまります。
-
-公開デモ:
-
-```sh
-qwen mcp add --scope user --transport http patchcompass-demo https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
-codex mcp add patchcompass-demo --url https://patchcompass-mcp-892122857266.asia-northeast1.run.app/mcp
-```
-
-PatchCompass を動かしているマシン上:
-
-```sh
-qwen mcp add --scope user patchcompass "$PWD/scripts/mcp.sh"
-codex mcp add patchcompass -- "$PWD/scripts/mcp.sh"
-```
-
-トークンを使って HTTP でつなぐ場合。Qwen Code は `~/.qwen/settings.json`、Codex は `~/.codex/config.toml` に書きます (Codex は、そこに書いた名前の環境変数からトークンを読みます):
-
-```json
-{"mcpServers": {"patchcompass": {"httpUrl": "https://patchcompass.example.com/mcp", "headers": {"Authorization": "Bearer <MCP_TOKEN>"}}}}
-```
-
-```toml
-[mcp_servers.patchcompass]
-url = "https://patchcompass.example.com/mcp"
-bearer_token_env_var = "PATCHCOMPASS_MCP_TOKEN"
-```
-
-`mcpServers` の設定を読むほかのアシスタント (Cursor、Cline など) にも、同じアドレスか同じ `scripts/mcp.sh` コマンドを指定します。キーの名前はツールごとに違うため、各ツールの文書を確認してください。
+Claude Desktop での設定、別の端末から HTTP で使う方法、Codex や Qwen Code など MCP に対応したほかのアシスタントから使う方法は [docs/mcp.ja.md](docs/mcp.ja.md) を参照してください。
 
 ## 設定
 
@@ -252,58 +174,11 @@ bearer_token_env_var = "PATCHCOMPASS_MCP_TOKEN"
 
 その隣のメニューで、ライトとダークの配色を切り替えられます。選ぶまでは端末の設定に従い、選んだ内容は Cookie (`theme`、1年間有効) に保存されます。
 
-### 社内に公開する場合
+### チームで使う場合
 
-資産一覧は攻撃者にとって弱点の地図になります。**インターネットには公開しないでください。**
+資産一覧は攻撃者にとって弱点の地図になります。**インターネットには公開しないでください。** 既定ではこの端末からしか接続できません。
 
-既定ではこの端末からしか接続できません。公開する場合は、TLS に対応したリバースプロキシを前段に置き、`PUBLIC_URL` を設定してください。プロキシは元のホスト名を渡す必要があります。渡さないと、表示はできても登録や削除が失敗します。nginx の例:
-
-```nginx
-location / {
-  proxy_pass http://127.0.0.1:3000;
-  proxy_set_header Host $http_host;   # ポートも渡す (他サイトからの送信の判定で比較するため)
-  proxy_set_header X-Forwarded-Proto $scheme;
-  proxy_set_header X-Forwarded-For $remote_addr;
-  client_max_body_size 3m;
-}
-```
-
-あわせて `.env` に次を設定します。
-
-- **`PUBLIC_URL`**: 利用者が開くアドレス (例: `https://patchcompass.example.internal`)。新しいメンバーへの案内文のリンクに使います。`https://` なら、ログインの Cookie が HTTPS 専用になります。そのアドレスで開けるようになってから設定してください。`https://` を設定したまま `http://` でログインすると、ブラウザーが Cookie を捨てるため、ログイン画面に戻ります。
-- **`TRUSTED_PROXY_HOPS=1`**: 自前のリバースプロキシ1段が `X-Forwarded-For` を付けることを PatchCompass に伝えます。これで、ログインの失敗を利用者のアドレスごとに制限できます。プロキシがなければ `0` のままにします。このヘッダーは誰でも書けるため、`0` では無視します。
-- **`RATE_LIMIT_PER_MINUTE`** (任意): 1つのアドレスが1分間に送れるリクエスト数です。超えた分には `429` を返します。あわせて、ログインの試行は1分間に10回までになります。`TRUSTED_PROXY_HOPS` の設定が必要です。回数は web コンテナのメモリ上で数えます。`0` (既定) では制限しません。
-
-PatchCompass を公開デモとして見せるときは、`DEMO_ACCOUNT` と `DEMO_PASSWORD` も設定します。このメンバーは閲覧者で、ID とパスワードがログイン画面に表示されます。パスワードとロールは画面から変更できず、サンプルデータである旨の帯が全画面に出ます。公開してよいデータだけを入れ、`RATE_LIMIT_PER_MINUTE` と併用してください。
-
-Google Cloud で動かす構成例 (IAP による SSO 付き、または公開デモ) は [infra/gcp](infra/gcp/README.ja.md) にあります。
-
-### バックアップと更新
-
-バックアップ (メンバーとパスワードのハッシュも含め、すべてのデータが入ります):
-
-```sh
-docker compose exec -T db pg_dump -U patchcompass -Fc patchcompass > patchcompass.dump
-```
-
-更新 (先にバックアップを取ってください):
-
-```sh
-git fetch --tags && git checkout vX.Y.Z                  # 使いたいリリース。CHANGELOG.md を参照 (git pull だと未リリースの変更に追従します)
-docker compose build --pull && docker compose pull db   # ベースイメージの修正も取り込む
-docker compose up -d                                     # DB の変更は起動時に自動適用
-```
-
-復元。今のデータはすべて置き換わり、メンバー、パスワード、ログイン状態もバックアップ時点に戻ります。最初にデータベースを空にします。そうしないと、新しい版が追加したテーブルが残り、api が起動しなくなるためです。
-
-```sh
-docker compose stop api worker web
-docker compose exec -T db psql -U patchcompass -d patchcompass -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-docker compose exec -T db pg_restore -U patchcompass -d patchcompass --no-owner --single-transaction < patchcompass.dump
-docker compose up -d
-```
-
-復元したデータは、バックアップを取った版と同じか、それより新しい版の PatchCompass で動かしてください。動いている版は、画面のフッターに表示されます。更新後に前の版へ戻すときは、その版のタグをチェックアウトし、更新前に取ったバックアップを復元します。
+TLS に対応したリバースプロキシを前段に置いて社内に公開する方法と、バックアップ・更新・復元の手順は [docs/operations.ja.md](docs/operations.ja.md) を参照してください。Google Cloud で動かす構成例は [infra/gcp](infra/gcp/README.ja.md) にあります。
 
 ## 判定の限界
 
@@ -335,6 +210,10 @@ docker compose up -d
 | [OSV](https://osv.dev/) | アプリのライブラリの脆弱性 | 2時間 (取り込み直後にも) |
 
 This product uses the NVD API but is not endorsed or certified by the NVD. 各データの利用条件は提供元に従ってください。資産情報を情報源に送ることはありませんが、NVD や OSV への検索条件から、登録済みの製品、調べた製品、OS の種類、アプリが使うライブラリは推測できます。
+
+## フォローする
+
+悪用が確認された脆弱性や深刻な脆弱性 (修正版つき) と、リリースのお知らせを [Bluesky](https://bsky.app/profile/patchcompass.bsky.social) で発信しています (英語)。プロジェクトのお知らせは [X](https://x.com/PatchCompassOSS) (日本語) と [Threads](https://www.threads.com/@patchcompass) (繁体字中国語) でも発信しています。
 
 ## 開発
 

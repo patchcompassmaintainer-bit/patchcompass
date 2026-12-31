@@ -36,7 +36,7 @@ terraform apply
 
 ## MCP server
 
-`mcp = true` adds a Cloud Run service with the [read-only MCP server](../../README.md#from-other-machines-http), so that Claude and other assistants can query PatchCompass:
+`mcp = true` adds a Cloud Run service with the [read-only MCP server](../../docs/mcp.md#from-other-machines-http), so that Claude and other assistants can query PatchCompass:
 
 ```sh
 claude mcp add --transport http patchcompass "$(terraform output -raw mcp_url)" --header "Authorization: Bearer $(terraform output -raw mcp_token)"
